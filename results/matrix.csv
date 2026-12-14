@@ -1,0 +1,17 @@
+chain,config,qemu_commit,glibc,runs,escaped,blocked,crashed,error,reliability,notes
+edu-device,baseline,TODO,,0,0,0,0,0,,floor chain - first target
+edu-device,sandbox,TODO,,0,0,0,0,0,,
+edu-device,seccomp-strict,TODO,,0,0,0,0,0,,
+edu-device,glibc-pinned,TODO,,0,0,0,0,0,,
+edu-device,patched,TODO,,0,0,0,0,0,,
+virtio-snd,baseline,TODO,,0,0,0,0,0,,
+virtio-snd,sandbox,TODO,,0,0,0,0,0,,
+virtio-snd,seccomp-strict,TODO,,0,0,0,0,0,,
+virtio-snd,glibc-pinned,TODO,,0,0,0,0,0,,
+virtio-snd,patched,TODO,,0,0,0,0,0,,
+nvme-dif,baseline,TODO,,0,0,0,0,0,,
+nvme-dif,sandbox,TODO,,0,0,0,0,0,,
+nvme-dif,seccomp-strict,TODO,,0,0,0,0,0,,
+nvme-dif,glibc-pinned,TODO,,0,0,0,0,0,,
+nvme-dif,patched,TODO,,0,0,0,0,0,,
+vmscape,baseline,Zen 5,,0,0,0,0,0,defense dims = CPU mitigations - TBD by SOFIA
