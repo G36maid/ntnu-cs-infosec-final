@@ -1,17 +1,36 @@
-chain,config,qemu_commit,glibc,runs,escaped,blocked,crashed,error,reliability,notes
-edu-device,baseline,TODO,,0,0,0,0,0,,floor chain - first target
-edu-device,sandbox,TODO,,0,0,0,0,0,,
-edu-device,seccomp-strict,TODO,,0,0,0,0,0,,
-edu-device,glibc-pinned,TODO,,0,0,0,0,0,,
-edu-device,patched,TODO,,0,0,0,0,0,,
-virtio-snd,baseline,TODO,,0,0,0,0,0,,
-virtio-snd,sandbox,TODO,,0,0,0,0,0,,
-virtio-snd,seccomp-strict,TODO,,0,0,0,0,0,,
-virtio-snd,glibc-pinned,TODO,,0,0,0,0,0,,
-virtio-snd,patched,TODO,,0,0,0,0,0,,
-nvme-dif,baseline,TODO,,0,0,0,0,0,,
-nvme-dif,sandbox,TODO,,0,0,0,0,0,,
-nvme-dif,seccomp-strict,TODO,,0,0,0,0,0,,
-nvme-dif,glibc-pinned,TODO,,0,0,0,0,0,,
-nvme-dif,patched,TODO,,0,0,0,0,0,,
-vmscape,baseline,Zen 5,,0,0,0,0,0,defense dims = CPU mitigations - TBD by SOFIA
+chain,config,qemu_commit,glibc,status,defense_effect,basis,notes
+edu-device,baseline,pre-abb4251926753 (writeup target commit TBD),2.44 (host),n/a,ineffective,literature-verified,No defense applied; Xchg Labs writeup demonstrates the escape end-to-end
+edu-device,sandbox,pre-abb4251926753 (writeup target commit TBD),2.44 (host),pending,ineffective,literature-verified,Default seccomp set blocks only host-kernel admin syscalls; QEMU-internal OOB DMA corruption unaffected (survey 05 s1.1)
+edu-device,seccomp-strict,pre-abb4251926753 (writeup target commit TBD),2.44 (host),pending,partial-bypass-risk,literature-verified,spawn=deny constrains only the final system()/exec stage; #4671 execveat/setns/unshare bypass and 32-bit denylist truncation documented; OOB DMA stage unaffected
+edu-device,vnc-off,pre-abb4251926753 (writeup target commit TBD),2.44 (host),n/a,not-applicable,literature-verified,No VNC/display surface in this chain
+edu-device,glibc-pinned,pre-abb4251926753 (writeup target commit TBD),>=2.34 (host 2.44),pending,ineffective,literature-verified,"OOB DMA write targets device buffers, not allocator metadata; safe-linking/tcache-key hardening does not apply (survey 05 s0)"
+edu-device,patched,"abb4251926753 (2025-11, cherry-pick of 42f599172ae0)",2.44 (host),pending,blocked,literature-verified,"commit abb4251926753 restricts DMA access to the DMA buffer; EDU is test-only (CONFIG_TEST_DEVICES), production builds never ship it"
+edu-device,vmscape-ibpb,pre-abb4251926753 (writeup target commit TBD),2.44 (host),n/a,not-applicable,host-verified,IBPB-on-exit addresses microarchitectural leaks only; irrelevant to memory corruption
+virtio-snd,baseline,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,2.44 (host),n/a,ineffective,literature-verified,OtterSec writeup demonstrates the escape; CVE-2024-7730 PoC class precedes it
+virtio-snd,sandbox,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,2.44 (host),pending,ineffective,literature-verified,Default seccomp set does not constrain QEMU-internal heap corruption (survey 05 s1.1)
+virtio-snd,seccomp-strict,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,2.44 (host),pending,partial-bypass-risk,literature-verified,Constrains the post-escape exec stage only; heap overflow stage unaffected; #4671 bypass caveats apply
+virtio-snd,vnc-off,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,2.44 (host),n/a,not-applicable,literature-verified,No VNC/display surface in this chain
+virtio-snd,glibc-pinned,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,>=2.34 (host 2.44),pending,partial-bypass-risk,literature-verified,safe-linking (>=2.32) forces a heap-address leak; 2.34 removes __malloc_hook/__free_hook targets; raises the bar but one extra leak step restores exploitability (survey 05 s1.3)
+virtio-snd,patched,9.1.0 (98e77e3dd8dd),2.44 (host),audit-verified,blocked,literature-verified,CVE-2024-7730 fixed by 98e77e3dd8dd in 9.1.0 (max size bounds check in input cb); OtterSec 0-day boundary pending writeup pinning; v11.1.0 no longer ships virtio-snd devices (vhost-user-snd only)
+virtio-snd,vmscape-ibpb,pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD,2.44 (host),n/a,not-applicable,host-verified,IBPB-on-exit addresses microarchitectural leaks only; irrelevant to memory corruption
+nvme-dif,baseline,pre-0b9935a8 (2026-10-21),2.44 (host),n/a,ineffective,literature-verified,GitLab #4173 (ThreatBook) documents the full chain on unpatched builds
+nvme-dif,sandbox,pre-0b9935a8 (2026-10-21),2.44 (host),pending,ineffective,literature-verified,Default seccomp set does not constrain device-logic memory corruption (survey 05 s1.1)
+nvme-dif,seccomp-strict,pre-0b9935a8 (2026-10-21),2.44 (host),pending,partial-bypass-risk,literature-verified,Constrains the post-escape exec stage only; DIF/PRACT corruption stage unaffected; #4671 bypass caveats apply
+nvme-dif,vnc-off,pre-0b9935a8 (2026-10-21),2.44 (host),n/a,not-applicable,literature-verified,No VNC/display surface in this chain
+nvme-dif,glibc-pinned,pre-0b9935a8 (2026-10-21),>=2.34 (host 2.44),pending,ineffective,literature-verified,Device-logic struct corruption is not allocator-metadata based (survey 05 s0)
+nvme-dif,patched,0b9935a8 (2026-10-21),2.44 (host),pending,blocked,literature-verified,hw/nvme DIF fix 0b9935a8 (2026-10-21); exact CVE id unconfirmed (survey 05 s8); distro backport boundary to be confirmed
+nvme-dif,vmscape-ibpb,pre-0b9935a8 (2026-10-21),2.44 (host),n/a,not-applicable,host-verified,IBPB-on-exit addresses microarchitectural leaks only; irrelevant to memory corruption
+virtio-gpu-vnc,baseline,<=10.x (fix c035d5ea not backported),2.44 (host),n/a,ineffective,literature-verified,Calif writeup and public exploit (ZDI-CAN-27578) demonstrate the chain
+virtio-gpu-vnc,sandbox,<=10.x (fix c035d5ea not backported),2.44 (host),pending,ineffective,literature-verified,OOB write and VNC readback execute inside the QEMU process; seccomp filter not involved
+virtio-gpu-vnc,seccomp-strict,<=10.x (fix c035d5ea not backported),2.44 (host),pending,partial-bypass-risk,literature-verified,"Does not affect the OOB write or VNC readback stages; constrains only a post-escape exec stage, with #4671 caveats"
+virtio-gpu-vnc,vnc-off,<=10.x (fix c035d5ea not backported),2.44 (host),pending,blocked,literature-verified,Surface elimination: without the VNC server the heap-readback exfil channel is gone; the calc_image_hostmem() overflow itself is fixed separately in 11.0.0 (survey 05 s0)
+virtio-gpu-vnc,glibc-pinned,<=10.x (fix c035d5ea not backported),>=2.34 (host 2.44),pending,ineffective,literature-verified,Integer overflow in calc_image_hostmem() is not allocator-metadata based
+virtio-gpu-vnc,patched,11.0.0 (c035d5ea),2.44 (host),audit-verified,blocked,literature-verified,Fix c035d5ea landed in 11.0.0 and was not backported to 10.x; local v11.1.0 build satisfies the boundary
+virtio-gpu-vnc,vmscape-ibpb,<=10.x (fix c035d5ea not backported),2.44 (host),n/a,not-applicable,host-verified,IBPB-on-exit addresses microarchitectural leaks only; irrelevant to memory corruption
+vmscape,baseline,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,2.44 (host),n/a,ineffective,literature-verified,Paper demonstrates 154 B/s arbitrary-memory leak on unmitigated AMD Zen 4/5
+vmscape,sandbox,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,2.44 (host),pending,ineffective,literature-verified,QEMU security docs: seccomp shrinks the host-kernel surface only and cannot constrain microarchitectural leaks (survey 05 s1.2)
+vmscape,seccomp-strict,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,2.44 (host),pending,ineffective,literature-verified,Full seccomp profile equally cannot stop speculative BTI leaks (survey 05 s0)
+vmscape,vnc-off,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,2.44 (host),n/a,not-applicable,literature-verified,No VNC/display surface in this chain; MMIO surface remains
+vmscape,glibc-pinned,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,>=2.34 (host 2.44),n/a,ineffective,literature-verified,Allocator hardening is orthogonal to speculative leaks; guest RAM stays mapped into the QEMU address space (survey 05 s1.3)
+vmscape,patched,kernel IBPB before exit to userspace (not a QEMU patch),2.44 (host),n/a,not-applicable,literature-verified,VMSCAPE is a kernel/microarchitectural issue (CVE-2025-40300); QEMU patches do not change exposure (survey 05 s6)
+vmscape,vmscape-ibpb,kernel vmscape=off / pre-IBPB kernels; QEMU commit irrelevant,2.44 (host),audit-verified,blocked,host-verified,Kernel IBPB before exit to userspace per kernel.org hw-vuln/vmscape doc and paper s9; host sysfs vmscape = 'Mitigation: IBPB before exit to userspace' (audit)

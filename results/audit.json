@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-14T21:27:42+00:00",
+  "host": {
+    "kernel": "7.3.6-zen1-2-zen",
+    "glibc": "2.44",
+    "cpu_vendor": "AuthenticAMD",
+    "cpu_model": "AMD Ryzen 7 7800X3D 8-Core Processor",
+    "kvm_dev_present": true,
+    "cpu_virtualization_flags": [
+      "svm"
+    ],
+    "vmscape_sysfs_present": true,
+    "vmscape": "Mitigation: IBPB before exit to userspace",
+    "mitigations": {
+      "gather_data_sampling": "Not affected",
+      "ghostwrite": "Not affected",
+      "indirect_target_selection": "Not affected",
+      "itlb_multihit": "Not affected",
+      "l1tf": "Not affected",
+      "mds": "Not affected",
+      "meltdown": "Not affected",
+      "mmio_stale_data": "Not affected",
+      "old_microcode": "Not affected",
+      "reg_file_data_sampling": "Not affected",
+      "retbleed": "Not affected",
+      "spec_rstack_overflow": "Mitigation: Safe RET",
+      "spec_store_bypass": "Mitigation: Speculative Store Bypass disabled via prctl",
+      "spectre_v1": "Mitigation: usercopy/swapgs barriers and __user pointer sanitization",
+      "spectre_v2": "Mitigation: Enhanced / Automatic IBRS; IBPB: conditional; STIBP: always-on; PBRSB-eIBRS: Not affected; BHI: Not affected",
+      "srbds": "Not affected",
+      "tsa": "Mitigation: Clear CPU buffers",
+      "tsx_async_abort": "Not affected",
+      "vmscape": "Mitigation: IBPB before exit to userspace"
+    }
+  },
+  "qemu": {
+    "binary": "/home/g36maid/School/ntnu/cs-information-security/final/env/build/qemu-v11.1.0/rootfs/usr/local/bin/qemu-system-x86_64",
+    "exists": true,
+    "version": "11.1.0",
+    "version_raw": "QEMU emulator version 11.1.0 (v11.1.0)",
+    "sha256": "55c372f67b082b515690353bfb27ca37e3f898e0a46ff209032e797e6658a1c4",
+    "seccomp_linked": true,
+    "sandbox_supported": true,
+    "sandbox_flags_accepted": true,
+    "devices": {
+      "edu": true,
+      "virtio-snd-pci": false,
+      "vhost-user-snd": true,
+      "nvme": true,
+      "virtio-gpu-pci": true,
+      "virtio-vga": true,
+      "e1000": true
+    }
+  }
+}
