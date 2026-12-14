@@ -1,9 +1,9 @@
-# 03 — QEMU / KVM CVE & Advisory Landscape 2025–2026
+# 03 — QEMU / KVM CVE & Advisory Survey 2025–2026
 
 > Survey date: 2026-12-14. Sources: NVD / CVE.org, Red Hat (CNA), SUSE, Debian security tracker,
 > openEuler/OSV, oss-security (openwall), QEMU GitLab (qemu-project/qemu work items), QEMU stable
 > patch round-ups (qemu-devel), vendor trackers (Tenable, Junglewise, Snyk, V4bel GitHub write-ups).
-> Purpose: raw CVE landscape behind the project's attack × defense matrix (anchors: VMSCAPE,
+> Purpose: raw CVE data behind the project's attack × defense matrix (anchors: VMSCAPE,
 > OtterSec virtio-snd, Xchg Labs EDU).
 >
 > Column legend: **Guest-trig.** = triggerable from inside a guest; **Escape-class** = plausibly
@@ -84,7 +84,7 @@
 | [CVE-2025-54567](https://nvd.nist.gov/vuln/detail/CVE-2025-54567) | 2025-07-25 | pcie_sriov.c VF Enable mask | 4.2 | VF Enable bit write-mask mishandling | Y | N | — |
 | CVE-2024-7730 (context) | 2024 | **virtio-snd** `virtio_snd_pcm_in_cb` | 7.8 | Heap OOB write — **incompletely fixed**, recurred as CVE-2026-3195 | Y | **?** | OtterSec anchor lineage |
 
-2025 was a notably quiet year for escape-class QEMU CVEs (4 CVEs by vendor count, mostly DoS/info-leak) — the escape-class load moved into 2026 and into the kernel (KVM/vhost).
+2025 was a quiet year for escape-class QEMU CVEs (4 CVEs by vendor count, mostly DoS/info-leak) — the escape-class load moved into 2026 and into the kernel (KVM/vhost).
 
 ## 4. QEMU security process notes (2026) — what got embargoed, what had public exploits
 

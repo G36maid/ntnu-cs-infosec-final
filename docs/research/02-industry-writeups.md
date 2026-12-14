@@ -122,4 +122,4 @@ https://github.com/winmin/awesome-vm-escape
 - **Google Project Zero**: no 2025–2026 QEMU device-model blog post found; their kvmCTF involvement surfaces via third parties (Januscape, item 8).
 - **Qualys / SentinelOne / Doyensec / Quarkslab / Synacktiv (QEMU-specific)**: no public QEMU guest-to-host escape writeups 2025–2026 found (Synacktiv's 2025 Pwn2Own work targets VMware, not QEMU — https://www.synacktiv.com/en/publications).
 - **Pwn2Own 2024/2025/2026 Vancouver/Berlin**: no QEMU-category entries found; hypervisor category winners targeted VirtualBox/VMware/ESXi (items 11–13).
-- Searches tried: "QEMU KVM guest-to-host escape writeup 2025 2026 exploit", OtterSec/Xchg Labs/STAR Labs/SSD/Qualys/Project Zero/Pwn2Own vendor+topic queries, Chinese-language queries (先知/seebug), GitLab issue tracker, oss-security, Debian security tracker, awesome-vm-escape index.
+- Searches tried: "QEMU KVM guest-to-host escape writeup 2025 2026 exploit", OtterSec/Xchg Labs/STAR Labs/SSD/Qualys/Project Zero/Pwn2Own vendor+topic queries, Chinese-language queries (XianZhi/seebug), GitLab issue tracker, oss-security, Debian security tracker, awesome-vm-escape index.

@@ -1,79 +1,160 @@
-# 06 — 現實爆炸半徑（Blast Radius）與實際影響調查（2025–2026）
+# 06 — Real-World Blast Radius and Actual Impact Survey (2025–2026)
 
-> 調查日期：2026-12-15。目的：回答「這些 hypervisor escape 在真實世界的爆炸半徑多大？有沒有發生野外利用（in-the-wild）與實質營運損失？」，避免報告只停留在實驗室威脅模型。
+> Survey date: 2026-12-15. Purpose: answer "how large is the real-world blast radius of these hypervisor
+> escapes? Have there been in-the-wild exploitation and substantive operational losses?", so the report
+> does not stop at a laboratory threat model.
 
-## 1. 核心結論
+## 1. Core conclusions
 
-1. **QEMU/KVM 2026 漏洞目前以「研究披露／CTF／緊急修補」為主，尚無公開證實的大規模野外勒索或資料外洩事件**——但這不代表沒有實質影響：**緊急全機隊 livepatch、非排程重開機、以及效能回退（I/O 開銷）本身就是真實營運成本**。
-2. **野外真實武器化與實質損失已經發生在商業 hypervisor（VMware ESXi）**：2025–2026 的 **MAESTRO 攻擊行動**（CVE-2025-22224 / 22225 / 22226，VMCI + HGFS 串聯逃逸）列入 CISA KEV，並被證實用於真實企業間諜與勒索軟體行動——證明「guest-to-host escape 串聯鏈」已從學術研究進入實戰武器庫。
-3. **爆炸半徑由「漏洞所在層級 × 預設啟用率」決定**，不同類別差距高達數個數量級（見下表）。
+1. **QEMU/KVM 2026 vulnerabilities have so far been dominated by research disclosures / CTF / emergency
+   patching; no publicly confirmed large-scale in-the-wild ransomware or data-exfiltration event exists** —
+   but that does not mean there is no substantive impact: **emergency fleet-wide livepatching, unscheduled
+   reboots, and performance regressions (I/O overhead) are themselves real operational costs**.
+2. **Real in-the-wild weaponization and substantive losses have already occurred on a commercial hypervisor
+   (VMware ESXi)**: the 2025–2026 **MAESTRO campaign** (CVE-2025-22224 / 22225 / 22226, VMCI + HGFS chained
+   escape) is listed in the CISA KEV catalog and confirmed used in real corporate espionage and
+   ransomware operations — proving that "guest-to-host escape chains" have moved from academic research
+   into the operational arsenal.
+3. **Blast radius is determined by "the tier where the bug lives × default-enablement rate"**, with gaps
+   of several orders of magnitude across classes (see table below).
 
-## 2. 分層爆炸半徑對照表
+## 2. Layered blast-radius comparison
 
-| 層級 / 代表案例 | 觸發前提（預設啟用？） | 逃逸後取得權限 | 現實爆炸半徑 | 實質影響 / 營運衝擊 |
+| Tier / representative cases | Trigger preconditions (default-enabled?) | Post-escape privilege | Real-world blast radius | Substantive impact / operational effect |
 | --- | --- | --- | --- | --- |
-| **Test-only / 非預設裝置**<br>EDU (`abb4251`)、CXL QEMUtiny | 非預設（`CONFIG_TEST_DEVICES` 或特定 CXL 配置） | QEMU user process（受 sVirt/UID 限制） | **極小（實驗室／開發環境）** | 生產環境幾乎不啟用；價值在於作為防禦基準線與揭露「無 CVE 死角」 |
-| **特定功能／非預設配置裝置**<br>NVMe DIF/PRACT (`#4173`)、virtio-snd (`CVE-2026-3195`) | 需特定多 namespace + DIF/PRACT，或掛載虛擬音效卡 | QEMU user process（單一 VM 行程） | **中低（桌面虛擬化 / 特定客製雲端）** | 雲端 IaaS 通常不掛音效卡；若開啟 sVirt/SELinux，逃逸後仍被鎖在單一 VM context 內，無法直接橫移鄰居 VM |
-| **高頻 headless 雲端／桌面裝置**<br>virtio-gpu + VNC (`CVE-2026-3886`)、9pfs (`CVE-2026-93834`) | VNC 在 Proxmox / OpenStack / libvirt headless 常開；macOS UTM 用 10.0.2（未獲 backport） | QEMU user process（9pfs 可直接讀寫 host 檔案） | **中（自建私有雲、VPS、開發者本機 UTM）** | 10.x 未 backport 導致大量下游發行版與桌面端長期暴露；需手動升級主版本或關閉 VNC / 改用 `virtiofsd` |
-| **Host Kernel 子系統（KVM / vhost / 網路）**<br>Januscape (`CVE-2026-53359`)、Zapscape (`CVE-2026-64561`)、ITScape (`CVE-2026-46316`)、Vghost (`CVE-2026-74580`)、PwnEscape (`CVE-2026-99999`) | KVM/x86、arm64、virtio-net/TAP 皆為**核心預設路徑**（Januscape/Zapscape 需 nested virt；PwnEscape 跨 QEMU/KVM/Firecracker） | **Host Kernel Ring 0（root）** | **極大（整台實體機所有租戶失守 + 跨雲端堆疊）** | 無論 QEMU `-sandbox`、SELinux、甚至換成 Firecracker（Rust VMM）都**無法阻擋**；DigitalOcean、Proxmox、主流 Linux 發行版被迫緊急 livepatch（KernelCare）或重開機；單一低階租戶可癱瘓整台實體節點（kernel panic）或竊取全部鄰居 VM 資料 |
-| **CPU 微架構共享狀態**<br>VMSCAPE (`CVE-2025-40300`)、Skyfall / StackWarp (`CVE-2025-29943`) | **預設配置即受影響**（AMD Zen 1–5、部分 Intel；無需特權、無需特殊裝置） | 讀取 host QEMU process 記憶體（154 B/s，含磁碟加密金鑰）；不直接給 host shell | **大（所有受影響 CPU 的多租戶節點，機密性破壞）** | 無硬體微碼解方，全靠 Linux kernel IBPB-before-exit-to-userspace；**實質效能損失**：一般運算約 1%，但 virtio disk I/O 密集負載在 Zen 4 上達 **51% 開銷**，迫使雲端供應商在安全與 I/O 吞吐之間權衡取捨 |
-| **商業 Hypervisor（對照：已野外武器化）**<br>VMware ESXi MAESTRO (`CVE-2025-22224/22225/22226`)、Pwn2Own Berlin 2026 (`CVE-2026-47876`) | 企業資料中心預設部署 | 突破 VMX sandbox 直達 ESXi hypervisor 核心（跨租戶） | **極大（已造成實質企業損失）** | 列入 **CISA KEV**，確認遭間諜與勒索軟體組織野外利用，一次突破即可加密整台 ESXi 主機上所有 VM |
+| **Test-only / non-default devices**<br>EDU (`abb4251`), CXL QEMUtiny | Non-default (`CONFIG_TEST_DEVICES` or a specific CXL config) | QEMU user process (limited by sVirt/UID) | **Minimal (lab / dev environments)** | Almost never enabled in production; useful as a defense baseline and for exposing the "no-CVE blind spot" |
+| **Feature-specific / non-default-config devices**<br>NVMe DIF/PRACT (`#4173`), virtio-snd (`CVE-2026-3195`) | Requires specific multi-namespace + DIF/PRACT, or attaching a virtual sound card | QEMU user process (a single VM process) | **Low-medium (desktop virtualization / specific custom clouds)** | Cloud IaaS rarely attaches sound cards; with sVirt/SELinux on, the post-escape attacker stays locked inside a single VM context and cannot move laterally to neighbor VMs |
+| **High-frequency headless cloud / desktop devices**<br>virtio-gpu + VNC (`CVE-2026-3886`), 9pfs (`CVE-2026-93834`) | VNC is commonly on in Proxmox / OpenStack / libvirt headless setups; macOS UTM runs 10.0.2 (never received the backport) | QEMU user process (9pfs can directly read/write host files) | **Medium (self-hosted private clouds, VPS, developers' local UTM)** | The missing 10.x backport leaves many downstream distros and desktop clients exposed long-term; requires a manual major-version upgrade, turning VNC off, or switching to `virtiofsd` |
+| **Host kernel subsystems (KVM / vhost / networking)**<br>Januscape (`CVE-2026-53359`), Zapscape (`CVE-2026-64561`), ITScape (`CVE-2026-46316`), Vghost (`CVE-2026-74580`), PwnEscape (`CVE-2026-99999`) | KVM/x86, arm64, virtio-net/TAP are all **core default paths** (Januscape/Zapscape need nested virt; PwnEscape spans QEMU/KVM/Firecracker) | **Host Kernel Ring 0 (root)** | **Maximal (every tenant on the physical host falls + cross-cloud-stack effects)** | Neither QEMU `-sandbox`, SELinux, nor even switching to Firecracker (a Rust VMM) **can stop it**; DigitalOcean, Proxmox, and mainstream Linux distros were forced into emergency livepatching (KernelCare) or reboots; a single low-tier tenant can crash the entire physical node (kernel panic) or steal the data of every neighbor VM |
+| **CPU microarchitectural shared state**<br>VMSCAPE (`CVE-2025-40300`), Skyfall / StackWarp (`CVE-2025-29943`) | **Affected by default configuration** (AMD Zen 1–5, some Intel; no privileges, no special devices needed) | Reads host QEMU process memory (154 B/s, including disk-encryption keys); does not directly grant a host shell | **Large (multi-tenant nodes on all affected CPUs; confidentiality breach)** | No hardware microcode fix; everything rides on the Linux kernel's IBPB-before-exit-to-userspace; **substantive performance cost**: ~1% for general compute, but I/O-intensive virtio disk workloads reach **51% overhead on Zen 4**, forcing cloud providers to trade off security against I/O throughput |
+| **Commercial hypervisors (contrast: weaponized in the wild)**<br>VMware ESXi MAESTRO (`CVE-2025-22224/22225/22226`), Pwn2Own Berlin 2026 (`CVE-2026-47876`) | Deployed by default in enterprise data centers | Breaks out of the VMX sandbox straight into the ESXi hypervisor core (cross-tenant) | **Maximal (substantive enterprise losses already incurred)** | Listed in the **CISA KEV** catalog; confirmed in-the-wild exploitation by espionage and ransomware groups; a single breach suffices to encrypt every VM on an ESXi host |
 
-## 3. 2026 年「架構防禦（Rust VMM / Sandbox）」的現實破防案例
+## 3. 2026 real-world breaches of "architectural defenses (Rust VMM / sandboxes)"
 
-為避免報告高估「換成 Rust VMM 就安全」，以下 2026 實證顯示記憶體安全語言與最小化 VMM 仍有真實爆炸半徑：
+To keep the report from overstating "just switch to a Rust VMM and you're safe", the 2026 incidents below
+show memory-safe languages and minimal VMMs still carry a real blast radius:
 
-- **Firecracker**：`CVE-2026-122192` + seccomp bypass（2026-11，snapshot-restored microVM 逃逸，修於 1.16.2/1.17.0）、`CVE-2026-5747`（2026-04，`virtio-pci` OOB write，CVSS 8.7）、`CVE-2026-1386`（jailer symlink）。
-- **Cloud Hypervisor**：`CVE-2026-45782`（2026-06，`virtio-block` + `io_uring`/aio UAF，修於 51.2/52.0）、`CVE-2026-27211`（2026-04，raw disk 偽造 QCOW2 header 洩漏任意 host 檔，CVSS 10.0）。
-- **gVisor**：2026-12 披露預設設定四洞串聯（3 個 `systrap` + 1 個 `DirectFS`）直達 host root（修於 `release-20261130.0`）。
+- **Firecracker**: `CVE-2026-122192` + seccomp bypass (2026-11, snapshot-restored microVM escape, fixed in
+  1.16.2/1.17.0), `CVE-2026-5747` (2026-04, `virtio-pci` OOB write, CVSS 8.7), `CVE-2026-1386` (jailer symlink).
+- **Cloud Hypervisor**: `CVE-2026-45782` (2026-06, `virtio-block` + `io_uring`/aio UAF, fixed in 51.2/52.0),
+  `CVE-2026-27211` (2026-04, raw-disk forged QCOW2 header leaking arbitrary host files, CVSS 10.0).
+- **gVisor**: disclosed 2026-12, a default-config four-bug chain (3 × `systrap` + 1 × `DirectFS`) reaching
+  host root (fixed in `release-20261130.0`).
 
-## 4. 與 2026 高頻野外漏洞（如 SSHole）的爆炸半徑與武器化速度對照
+## 4. Comparison with high-frequency in-the-wild 2026 vulnerabilities (e.g., SSHole): blast radius and weaponization speed
 
-以 2026-11 爆發的 **SSHole（`CVE-2026-123158`，OpenSSH + musl `crypt()` 錯誤回傳 `*` 造成無 PAM 環境如 Alpine Linux 免驗證登入）**作為對照：
+Using **SSHole (`CVE-2026-123158`, OpenSSH + musl `crypt()` mistakenly returning `*`, enabling
+authentication-free login on non-PAM environments such as Alpine Linux), which erupted in 2026-11**, as the contrast:
 
-| 維度 | SSHole（`CVE-2026-123158`） | QEMU/KVM 逃逸（如 Januscape / PwnEscape / virtio-gpu） | VMware ESXi MAESTRO（`CVE-2025-22224~22226`） |
+| Dimension | SSHole (`CVE-2026-123158`) | QEMU/KVM escapes (e.g., Januscape / PwnEscape / virtio-gpu) | VMware ESXi MAESTRO (`CVE-2025-22224~22226`) |
 | --- | --- | --- | --- |
-| **野外武器化速度** | 披露後 **~40 小時**即被 GreyNoise 觀測到大規模野外利用（竊取 cloud metadata、植入 TAC Agent / 挖礦） | 目前無大規模自動化掃描（需先取得 guest 權限＋特定裝置或 heap/kernel 佈局） | 已入 CISA KEV，用於定向企業間諜與勒索行動 |
-| **單次突破爆炸半徑** | 單一 guest VM / 容器（水平擴張靠全網掃描） | **整台實體節點的全部租戶**（垂直突破隔離邊界） | 整台 ESXi 主機與其承載的所有企業 VM |
-| **殺傷鏈關係** | **初始入口（Initial Access）** | **垂直逃逸（Escape to Host / Ring 0）** | 結合勒索軟體（如 2026 針對 Proxmox/ESXi 強制關機並摧毀備份的 Pay2Key 變種）造成大規模停機 |
+| **In-the-wild weaponization speed** | Observed by GreyNoise in mass in-the-wild exploitation **~40 hours** after disclosure (stealing cloud metadata, planting TAC Agent / miners) | No mass automated scanning yet (requires first obtaining guest access plus specific devices or heap/kernel layouts) | In the CISA KEV catalog; used in targeted corporate espionage and ransomware operations |
+| **Blast radius per breach** | A single guest VM / container (horizontal spread via internet-wide scanning) | **Every tenant on the entire physical node** (vertical breach of the isolation boundary) | An entire ESXi host and all enterprise VMs it hosts |
+| **Kill-chain relationship** | **Initial access** | **Vertical escape (Escape to Host / Ring 0)** | Combined with ransomware (e.g., the 2026 Pay2Key variant that force-shuts down Proxmox/ESXi and destroys backups) causing mass outages |
 
-**關鍵洞見**：高頻網路漏洞（如 SSHole）與 hypervisor 逃逸不是彼此互斥，而是**上下游串聯關係**——SSHole 讓攻擊者在數十小時內拿到大量雲端租戶 guest 的存取權，而 hypervisor 隔離正是防止單一被攻陷的 Alpine guest 橫向波及同節點其他租戶與實體主機的**最後一道防線**。
+**Key insight**: high-frequency network vulnerabilities (like SSHole) and hypervisor escapes are not mutually
+exclusive — they are **stages of one kill chain**: SSHole hands an attacker guest access on large numbers of
+cloud tenants within tens of hours, and hypervisor isolation is the **last line of defense** that keeps one
+compromised Alpine guest from reaching other tenants on the same node and the physical host.
 
-## 5. 2026 雲端供應商實質出事與隔離失守事件（Cloud Provider Incidents）
+## 5. 2026 cloud provider isolation / control-plane failures (Cloud Provider Incidents)
 
-除了實驗室與商業 ESXi 之外，2026 下半年已連續發生三起**直接發生在主流雲端供應商身上的真實隔離／控制面重大事件**：
+Beyond the lab and commercial ESXi, the second half of 2026 saw a series of **real isolation / control-plane
+incidents at mainstream cloud providers**:
 
-1. **DigitalOcean 實機 KVM 多租戶失守（`CVE-2026-99312`，2026-11）**
-   - 研究者 Oren Yomtov（Terra Security）透過 DigitalOcean VDP 在真實 **DigitalOcean Droplet** 上實證：AMD 主機預設啟用 `kvm_amd nested=1` 時，nested page-table UAF 讓 guest root 讀取約 **127 GB 實體主機 RAM** 並直接寫入 host kernel 記憶體，實質擊穿商業公有雲多租戶隔離，迫使上游 11 月中旬緊急修補。
-2. **Cloudflare Containers & Sandboxes 跨租戶資料外洩（2026-09）**
-   - 同樣由 Oren Yomtov 發現：Cloudflare Workers Paid 客戶使用的 Containers/Sandboxes 共享儲存池在回收 64 KiB block 時漏清零（僅覆寫 4 KiB），導致同實體節點上後續租戶能讀出前一位租戶殘留的 **60 KiB 資料**（包含 SQLite 資料庫、`.env`、Chromium profile 與憑證）。
-   - **架構啟示**：跨租戶隔離不只靠 hypervisor，任何跨租戶共享資源（CPU BPU 如 VMSCAPE、kernel 記憶體如 `CVE-2026-99312`、儲存池如 Cloudflare）只要「狀態清理不完整」，就會直接造成實質跨租戶資料外洩。
-3. **HashiCorp / HCP Terraform 重大入侵與全面停機（`HCSEC-2026-64`，2026-12-05–12）**
-   - 攻擊者於 12/05 攻陷兩支 HashiCorp GitHub bot 帳號並向 ≥12 個 repo（含 Vault、Consul、Packer 與 Terraform providers）推送惡意 branch 竊取 CI/CD secrets，12/09 進一步入侵 **HCP Terraform** 雲端平台（存放客戶 Terraform state files、provider credentials、org tokens）。HashiCorp 緊急**全面下線停機** HCP Terraform 與 HCP Waypoint，12/11–12 確認部分客戶受直接影響（自架 on-prem 版本與官方釋出 binary 未受波及）。
-   - **邊界對照**：這起事件屬於 **Control Plane / IaC 供應鏈失守**，與本專題聚焦的 **Data Plane / Hypervisor 隔離失守**構成雲端安全的一體兩面——即使 Control Plane 防護完好，單一租戶透過 `CVE-2026-99312` / `VMSCAPE` 仍能從 Data Plane 橫向擊穿同節點；反之亦然。
+1. **DigitalOcean production KVM multi-tenant breach (`CVE-2026-99312`, 2026-11)**
+   - Researcher Oren Yomtov (Terra Security), through the DigitalOcean VDP, demonstrated on a real
+     **DigitalOcean Droplet**: with `kvm_amd nested=1` enabled by default on AMD hosts, a nested page-table UAF
+     lets guest root read roughly **127 GB of physical host RAM** and write directly into host kernel memory —
+     substantively breaching commercial public-cloud multi-tenant isolation and forcing an emergency upstream
+     fix in mid-November.
+2. **Cloudflare Containers & Sandboxes cross-tenant data leak (2026-09)**
+   - Also discovered by Oren Yomtov: the Containers/Sandboxes shared storage pool used by Cloudflare Workers
+     Paid customers failed to zero 64 KiB blocks on reclaim (overwriting only 4 KiB), letting later tenants on
+     the same physical node read **60 KiB** of the previous tenant's residual data (including SQLite databases,
+     `.env` files, Chromium profiles, and credentials).
+   - **Architectural takeaway**: cross-tenant isolation does not rest on the hypervisor alone — any cross-tenant
+     shared resource (CPU BPU as in VMSCAPE, kernel memory as in `CVE-2026-99312`, storage pools as at
+     Cloudflare) causes substantive cross-tenant data leakage the moment "state cleanup is incomplete".
+3. **HashiCorp / HCP Terraform major intrusion and full outage (`HCSEC-2026-64`, 2026-12-05–12)**
+   - On 12/05 attackers compromised two HashiCorp GitHub bot accounts and pushed malicious branches to ≥12
+     repos (including Vault, Consul, Packer, and Terraform providers) to steal CI/CD secrets; on 12/09 they
+     further broke into the **HCP Terraform** cloud platform (holding customer Terraform state files, provider
+     credentials, org tokens). HashiCorp took HCP Terraform and HCP Waypoint **fully offline**; 12/11–12
+     confirmed some customers were directly affected (self-hosted on-prem versions and officially released
+     binaries were not affected).
+   - **Boundary comparison**: this incident is a **Control Plane / IaC supply-chain failure**; this project
+     targets the other side of cloud security, **Data Plane / hypervisor isolation failure** — even with the
+     Control Plane fully protected, a single tenant can breach the same node laterally from the Data
+     Plane via `CVE-2026-99312` / `VMSCAPE`; and vice versa.
 
-4. **Zeabur 共享叢集多次失守致平台永久關閉（2026-08 & 2026-10 → 2026-12-31 關站）**
-   - 2026-08-27 攻擊者從共享叢集上單一用戶容器（NextChat MCP 授權缺陷）切入，跨越內部邊界存取存有未過期平台 API key 的 routing cache 與 AWS root key；2026-10-14–15 又因殘留未輪替的明文內部管理憑證遭二次入侵，波及超過 **321,000 帳號**、約 **320 萬筆環境變數紀錄**，並取得多台 GCP 專屬主機 root 權限及掛載客戶磁碟複本。最終 Zeabur 宣布於 **2026-12-31 永久停止營運**。
-   - **公司存續層級的衝擊**：與 DigitalOcean（hypervisor 層）、Cloudflare（儲存池狀態清理層）、HCP Terraform（CI/CD 控制面）並列，Zeabur 展現了**共享多租戶容器叢集缺乏嚴格硬體虛擬化隔離與最小權限邊界時，單一租戶被攻陷即足以導致整間公司停止營運**。
+4. **Zeabur shared-cluster repeated breaches leading to permanent platform shutdown (2026-08 & 2026-10 → shut down 2026-12-31)**
+   - On 2026-08-27 an attacker entered from a single user's container on a shared cluster (NextChat MCP
+     authorization flaw), crossed internal boundaries to reach a routing cache holding unexpired platform API
+     keys and the AWS root key; on 2026-10-14–15 a second intrusion exploited leftover un-rotated plaintext
+     internal admin credentials, affecting over **321,000 accounts** and roughly **3.2 million environment-variable
+     records**, and obtaining root on several dedicated GCP hosts plus mounted copies of customer disks. Zeabur
+     finally announced **permanent cessation of operations on 2026-12-31**.
+   - **Impact at company-survival scale**: alongside DigitalOcean (hypervisor tier), Cloudflare (storage-pool state
+     cleanup tier), and HCP Terraform (CI/CD control plane), Zeabur demonstrates that **when a shared
+     multi-tenant container cluster lacks strict hardware-virtualization isolation and least-privilege
+     boundaries, a single compromised tenant suffices to shut down an entire company**.
 
-5. **Railway 多租戶建置隔離逃逸與 AI API Key 盜刷事件（2026-10-20–21，11/10 事後報告）**
-   - 攻擊者利用 Railway 多租戶 build 基礎設施未知漏洞達成**部分檔案系統隔離逃逸**，讀取底層 host VM 上的內部 container registry 憑證，再結合內部 Temporal 服務權限重疊與錯誤 OIDC 綁定橫向提權，專門竊取 AI API keys（用於模型蒸餾）。
-   - **可量化實質損失**：估計最多 **1.85%（約 100,000 個）workspaces** 的環境變數面臨解密風險、**1,852 名用戶**的 GitHub OAuth / BYOK 憑證外洩、下游遭盜刷約 **$740,000 美元** AI token 費用，迫使 Railway 緊急暫停全平台建置部署並要求全面輪替密鑰。
-   - **直接印證**：不需要拿下整個 Ring 0，光是「從多租戶建置環境讀到 host VM 檔案」的**部分隔離逃逸**（類似 `9pfs` / `virtio-gpu+VNC` / `VMSCAPE` 這種 info-leak 或檔案讀寫原語），只要疊上內部憑證重疊，即可造成數十萬美元等級的直接財損。
+5. **Railway multi-tenant build isolation escape and AI API key abuse (2026-10-20–21, post-mortem 11/10)**
+   - Attackers used an unknown vulnerability in Railway's multi-tenant build infrastructure to achieve a
+     **partial filesystem isolation escape**, reading internal container-registry credentials on the underlying
+     host VM, then combining overlapping internal Temporal service permissions with a misconfigured OIDC
+     binding for lateral privilege escalation, specifically stealing AI API keys (for model distillation).
+   - **Quantifiable substantive losses**: an estimated up to **1.85% (~100,000) of workspaces** had
+     environment variables at decryption risk; **1,852 users**' GitHub OAuth / BYOK credentials leaked;
+     roughly **$740,000 USD** of downstream AI token charges fraudulently incurred — forcing Railway to
+     emergency-halt all platform build deployments and demand full key rotation.
+   - **Corroboration for our threat model**: full Ring 0 is not required — a **partial isolation escape** that merely reads
+     host-VM files from a multi-tenant build environment (similar to the info-leak or file read/write
+     primitives of `9pfs` / `virtio-gpu+VNC` / `VMSCAPE`), stacked on top of overlapping internal credentials,
+     already causes direct losses in the hundreds of thousands of dollars.
 
-6. **Vercel（2026-04 內部事件 & 2026-10 VerCellBreak）與容器／MicroVM 生態（Kata / runc / containerd / Dokploy）**
-   - **Vercel**：2026-04 因員工第三方 AI 工具（Context.ai）OAuth token 外洩波及內部系統；2026-10 披露 **VerCellBreak**，展示 AI agent 在受限 sandbox 中透過 TLS 憑證鏈 AIA extension 繞過 egress 白名單外洩金鑰。
-   - **Kata Containers**：主打硬體虛擬化隔離的 Kata 在 2026 年亦披露三起 microVM 隔離漏洞（`CVE-2026-24834`、`CVE-2026-47243`、`CVE-2026-50540`）。
-   - **標準容器執行環境與自架 PaaS**：`runc` 於 2025 年底連爆三起 mount-namespace race 逃逸（`CVE-2025-31133 / 52565 / 52881`），`containerd` 於 2026 爆出 `runAsNonRoot` 繞過（`CVE-2026-46680`）；自架 PaaS **Dokploy** 亦於 2026 爆出 CVSS 9.9 主機 RCE／逃逸（修於 v0.29.13 / v0.31.1）。
+6. **Vercel (2026-04 internal incident & 2026-10 VerCellBreak) and the container / MicroVM ecosystem (Kata / runc / containerd / Dokploy)**
+   - **Vercel**: 2026-04, an employee's third-party AI tool (Context.ai) OAuth token leak spread to internal
+     systems; 2026-10 disclosed **VerCellBreak**, demonstrating an AI agent in a restricted sandbox exfiltrating
+     keys past the egress allowlist via the TLS certificate chain's AIA extension.
+   - **Kata Containers**: Kata, built on hardware-virtualization isolation, disclosed three microVM isolation
+     vulnerabilities in 2026 (`CVE-2026-24834`, `CVE-2026-47243`, `CVE-2026-50540`).
+   - **Standard container runtimes and self-hosted PaaS**: `runc` suffered three consecutive
+     mount-namespace race escapes in late 2025 (`CVE-2025-31133 / 52565 / 52881`); `containerd` saw a
+     `runAsNonRoot` bypass in 2026 (`CVE-2026-46680`); self-hosted PaaS **Dokploy** also disclosed a CVSS 9.9
+     host RCE / escape in 2026 (fixed in v0.29.13 / v0.31.1).
 
-7. **Xen Hypervisor 跨 VM / Dom0 接管（`XSA-523`：`CVE-2026-102703` / `102704`，2026-11）**
-   - 影響所有 **Xen 4.6+**（波及 **Qubes OS**、**XCP-ng** 等安全導向平台）：`grant copy` 檢查誤用讓惡意 guest 讀寫同機鄰居 VM 記憶體甚至接管 Dom0。此洞由 AI（Claude）輔助審計發現，與 Calif MADBugs（virtio-gpu）、ThreatBook XGPT（NVMe DIF）、Tencent Corvus AI（Vghost 9 年舊洞）共同凸顯 **2026 年 AI 輔助挖掘已全面穿透 QEMU、KVM/vhost 與 Xen 三大主流開源虛擬化堆疊**。
-8. **大型公有雲控制面與 Linux 容器宿主（2026 實戰補全）**
-   - **Azure APIM Classic（`CVE-2026-139934`，CVSS 9.8，CISA KEV）**：野外遭利用攻擊挪威能源基礎設施（Equinor、Skagerak Energi），免驗證竊取 Named Values 與憑證；Hyper-V 亦修補多起 host worker UAF／提權（`CVE-2026-118121`、`CVE-2026-144371`）。
-   - **GCP Integration Connectors（`CVE-2026-4644`）**：授權缺失可掛載任意 service account 導致整座 GCP Project 被接管。
-   - **Linux Kernel 容器逃逸**：`CVE-2026-80521`（`AF_UNIX` `SCM_RIGHTS` GC UAF，已有 Ubuntu 公開容器逃逸至 host root exploit）與 `CVE-2026-52910`（入 CISA KEV 野外積極利用）。
-   - **宏觀比例校準（Mandiant / Red Hat 2026）**：雲端初始入侵約 **83%** 來自身分與非人類憑證（API keys / OAuth / service accounts）、**78–82%** 涉及設定漂移。這意味著 hypervisor 逃逸不是最高頻入口，但它是**一旦觸發就讓多租戶隔離歸零的極端尾部風險**。
+7. **Xen hypervisor cross-VM / Dom0 takeover (`XSA-523`: `CVE-2026-102703` / `102704`, 2026-11)**
+   - Affects all **Xen 4.6+** (impacting security-focused platforms such as **Qubes OS** and **XCP-ng**): a
+     misapplied `grant copy` check lets a malicious guest read/write neighboring VMs' memory on the same host,
+     even taking over Dom0. Found by an AI (Claude)-assisted audit; together with Calif MADBugs (virtio-gpu),
+     ThreatBook XGPT (NVMe DIF), and Tencent Corvus AI (Vghost, a 9-year-old bug), it shows that
+     **AI-assisted vulnerability discovery reached all three mainstream open-source virtualization stacks in
+     2026: QEMU, KVM/vhost, and Xen**.
+8. **Large public-cloud control planes and Linux container hosts (2026 operational additions)**
+   - **Azure APIM Classic (`CVE-2026-139934`, CVSS 9.8, CISA KEV)**: exploited in the wild against Norwegian
+     energy infrastructure (Equinor, Skagerak Energi), unauthenticated theft of Named Values and credentials;
+     Hyper-V also patched multiple host-worker UAF / privilege escalations (`CVE-2026-118121`, `CVE-2026-144371`).
+   - **GCP Integration Connectors (`CVE-2026-4644`)**: missing authorization allows mounting an arbitrary
+     service account, leading to full GCP Project takeover.
+   - **Linux kernel container escapes**: `CVE-2026-80521` (`AF_UNIX` `SCM_RIGHTS` GC UAF, with a public Ubuntu
+     container-escape-to-host-root exploit) and `CVE-2026-52910` (in the CISA KEV catalog, actively exploited
+     in the wild).
+   - **Macro-level calibration (Mandiant / Red Hat 2026)**: about **83%** of cloud initial intrusions involve
+     identity and non-human credentials (API keys / OAuth / service accounts), and **78–82%** involve
+     configuration drift. Hypervisor escape is therefore not the highest-frequency entry point, but it is the
+     **extreme tail risk that zeroes out multi-tenant isolation the moment it triggers**.
 
-## 6. 給報告與口試的關鍵一句話
+9. **Hypervisor-agnostic SR-IOV escape and Dec 2026 Hyper-V wave**
+   - **Etherscape (Intel INT31, Black Hat Europe, 2026-12)**: hypervisor-agnostic VM escape targeting SR-IOV NIC PF/VF driver boundaries, uncovering 25+ high/critical flaws across cloud infrastructure and allowing host-kernel code execution — showing that direct hardware passthrough also bypasses userspace VMM sandboxing.
+   - **Microsoft Hyper-V (2026-12 Patch Tuesday)**: concentrated wave of Hyper-V RCE and elevation-of-privilege fixes (including `CVE-2026-116709` and `CVE-2026-116711`).
 
-> **「2026 年的實證告訴我們：QEMU userspace 逃逸的爆炸半徑可以用 sVirt、最小化裝置與行程外移壓縮到單一受限行程；但一旦漏洞落進 Host Kernel（Januscape / PwnEscape）或 CPU 微架構（VMSCAPE），爆炸半徑立刻放大到整台實體節點的全部租戶，連 Rust VMM 也無法倖免——而 VMware ESXi 的 MAESTRO 野外行動已經證明，攻擊者確實有能力把這類多階段逃逸鏈投入實戰。」**
+## 6. The key one-liner for the report and oral defense
+
+> **"The 2026 evidence tells us: the blast radius of a QEMU userspace escape can be compressed to a single
+> confined process via sVirt, device minimization, and out-of-process backends; but once the bug lands in the
+> Host Kernel (Januscape / PwnEscape) or the CPU microarchitecture (VMSCAPE), the blast radius immediately
+> expands to every tenant on the physical node — and even a Rust VMM is not spared. The in-the-wild VMware
+> ESXi MAESTRO campaign has already proven that attackers are fully capable of putting such multi-stage
+> escape chains into production."**
