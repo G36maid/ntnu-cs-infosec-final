@@ -142,7 +142,7 @@ GU→HU 之間畫成虛線缺口；紅色閃電從 GU 穿過虛線落到 HU 的 
 ## §6 收尾（5:10–5:40，30s）
 
 **畫面 cue**：結論三行淡入（①防禦邊界＝弱點位置 ②patch boundary 異質、10.x
-backport 有斷層 ③分層防禦不可互替）→ 組員分工卡（Zed／10-chan／shiraga／
+backport 有斷層 ③分層防禦不可互替）→ 組員分工卡（G36maid／10-chan／shiraga／
 MysteryStarfish／SOFIA）→ 期末報告 repo 連結 + 「口頭問答：12/28（一）14:30
 誠樓 D209」。
 

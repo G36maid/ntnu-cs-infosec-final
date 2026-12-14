@@ -1,7 +1,7 @@
 # video/ — 期末報告影片（MysteryStarfish）
 
 **Deadline：12/20（日）23:59**（組長在 Moodle「期末報告影片」貼連結）。
-影片由 Zed 預錄 demo 素材（12/29 起 Zed 在德國 40C3）。
+影片由 G36maid 預錄 demo 素材（12/29 起 G36maid 在德國 40C3）。
 
 ## 檔案
 
