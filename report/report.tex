@@ -1,0 +1,65 @@
+% 期末報告 — Guest-to-Host Escapes in QEMU/KVM
+% 引擎: tectonic (xelatex-based) | 中文字型: Noto Sans CJK TC — 勿移除 xeCJK
+% 編譯: cd report && tectonic report.tex
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Sans CJK TC}
+\setCJKmonofont{Noto Sans CJK TC}
+
+\definecolor{codebg}{rgb}{0.96,0.96,0.96}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},
+        breaklines=true,columns=fullflexible,frame=single,framerule=0pt}
+
+\title{Guest-to-Host Escapes in QEMU/KVM:\\Reproduce, Measure, Defend}
+\author{G16：周劭謙、許育綸、盧人豪、鍾詠傑、SOFIA\\
+National Taiwan Normal University, CSIE}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+
+\section{Introduction}
+% 動機：hypervisor isolation 是雲端與 NFV 的安全邊界；
+% 2026 年多條完整 guest-to-host escape chains（memory-corruption + microarchitectural）；
+% 沒有人量測過「哪些防禦實際擋住哪些 chains」。
+
+\section{Background}
+% QEMU/KVM 架構；虛擬裝置模擬（virtio、edu、NVMe）的攻擊面；
+% branch predictor 隔離模型。
+
+\section{Methodology}
+% 釘版 QEMU（commit）、一次性 guest image、防禦 config matrix；
+% 每條 chain × config 跑 n=10，outcome: escaped/blocked/crashed。
+
+\section{Chain Reproduction (RQ1)}
+\subsection{EDU device escape}
+\subsection{virtio-snd heap overflow}
+\subsection{NVMe Copy DIF/PRACT cross-namespace}
+\subsection{VMSCAPE (microarchitectural)}
+
+\section{Defense Matrix (RQ2)}
+% attack × defense evidence table（results/matrix.csv 的分析與視覺化）。
+
+\section{Why VMSCAPE Crosses the Boundary (RQ3)}
+% SOFIA：incomplete branch predictor isolation model；
+% 為何 -sandbox / seccomp 對 microarchitectural chains 無效。
+
+\section{Discussion}
+% 「2026 年打開 QEMU 標準 hardening 到底擋住哪些 escape classes」的證據式回答。
+
+\section{Ethics}
+% 自有測試環境（自己控制的機器、自建的 QEMU、一次性 guest image）；
+% 不針對第三方系統或真實雲端；所有重現皆為已公開、已修補的研究。
+
+\section{Conclusion}
+
+\end{document}
