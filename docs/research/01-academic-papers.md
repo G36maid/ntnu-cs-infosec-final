@@ -34,13 +34,13 @@
 
 ## 3. 與我們三份 anchor 的關係
 - VMSCAPE（S&P 2026）是 microarchitectural / branch predictor 路線；上表 1–8 是 device emulation 與 KVM 介面路線，互補不重疊。
-- OtterSec virtio-snd 0-day 與 DarkKiller 的 virtio-snd OOB 是同一裝置不同 bug；DarkKiller 給了完整的 leak→AAR→AAW→code exec 教科書式 chain，最適合作為第二/第三條 chain。
+- OtterSec virtio-snd 0-day 與 DarkKiller 的 virtio-snd OOB 是同一裝置不同 bug；DarkKiller 給了完整的 leak→AAR→AAW→code exec chain，適合作為第二/第三條 chain。
 - Xchg Labs EDU device 是手寫 PCI 裝置 exploit；ViDeZZo/HyperPill 提供同類 device bug 的自動化發現來源，可作為我們 fuzzing 章節的方法學引用。
 
 ## 4. Top-3 建議新增（對專題最有價值）
 1. **Breaking Isolation: Cross-Domain Attacks（NDSS 2026）** — 提供 15 個 QEMU/VirtualBox 漏洞的完整、自動化合成的 exploit chain，含 NVMe 案例；是我們 reproduction matrix 最直接的論文級來源，且是 2026 最新工作。
 2. **HyperPill（USENIX Security 2024, Distinguished Paper）** — 覆蓋 PIO/MMIO/DMA/Hypercall 全部輸入空間、開源、bug 列表明確（11 個 QEMU bug 含 virtio-scsi/QXL/e1000e/igb/nvme）；可讓我們在「Measure」階段直接跑現成 fuzzer 產生自己的數據。
-3. **DarkKiller: Black Box Escape via Virtio Devices（No Hat 2025）** — 與 anchor 的 virtio-snd 直接相關：同裝置、有從 OOB 到 host shell 的逐步鏈與 guest RAM payload 技巧；把「black-box」威脅模型納入報告可明顯加分。
+3. **DarkKiller: Black Box Escape via Virtio Devices（No Hat 2025）** — 與 anchor 的 virtio-snd 直接相關：同裝置、有從 OOB 到 host shell 的逐步鏈與 guest RAM payload 技巧；把「black-box」威脅模型納入報告的威脅模型章節。
 
 ## 5. 未證實與矛盾之處
 - 原筆記曾將 Nyx 誤記為「Nyx-NG (USENIX Sec 2022)」，經複查已更正為 **Nyx**（Schumilo et al., USENIX Security 2021；後續網路延伸為 Nyx-Net, EuroSys 2022）。

@@ -9,7 +9,7 @@
 | Vulnerability class | **Microarchitectural** — vBTI GU→HU（Spectre-BTI 變體）；非 memory corruption，無 heap exploit |
 | Unpatched → patched 邊界 | **修補責任在 kernel/KVM**：unpatched = 無 vmscape 緩解的 kernel（主線 <6.17 / stable <6.12.47 系，確切 stable 釘版待驗證）；patched = kernel 含 `vmscape-for-linus-20250904`（merge `223ba8ee0a3986718c874b66ed24e7f87f6b8124`）+ cmdline `vmscape=ibpb\|force`（`off`=關閉）。**QEMU 版本完全無關**——「patched QEMU」不擋此鏈 |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/04 全文、05 §0/§1/§6）；機制章節由 SOFIA 統稿進 report |
-| Repro status | `not-started`；硬體：**Zen 4/5 皆受影響**，本機 7800X3D（Zen 4）可重現 ✅（survey 04 §4.2 確認） |
+| Repro status | `not-started`；硬體：Zen 4/5 皆受影響，本機 7800X3D（Zen 4）可重現 ✅（`docs/research/04-microarchitectural-attacks.md` §4.2 確認） |
 | 本機 host 實證 | ✅ **Host 已緩解（live 驗證）**：AMD Ryzen 7 7800X3D（Zen 4）+ Linux `7.3.6-zen1-2-zen` 實測 `/sys/devices/system/cpu/vulnerabilities/vmscape` 回傳 `Mitigation: IBPB before exit to userspace`（[論文歸檔](../../references/vmscape-sp26.md) · 詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)） |
 | 負責 | SOFIA（文獻調查/機制章節）+ G36maid（重現） |
 
@@ -50,13 +50,13 @@
 | vnc-off | — n/a | 攻擊不經任何 host 服務 |
 | glibc hardening ≥2.32 / ≥2.34 | — n/a | 無 heap exploitation 成分 |
 | patched QEMU | ❌ **fail / 不適用** | bug 不在 QEMU——版本、device 剪裁、QEMU patch 都改變不了 predictor domain 模型。唯一 QEMU 側相關項：retpoline 編譯（未部署 upstream，僅研究建議、且只保護被編譯的 binary） |
-| kernel IBPB（`vmscape=ibpb\|force`） | ✅ **block（唯一有效層）** | VMEXIT→first userspace 前的 IBPB 清掉 guest 污染的 predictor 狀態；`vmscape=off` 則完全無防護。**機率性/開銷折衷**：不是離散 block，而是「overhead（工況相依：UnixBench 1% vs fio 51%）× coverage（哪個 vBTI primitive）」→ results 記錄連續值（B/s、accuracy、成功率分佈），非二值結果（survey 04 §4.2） |
+| kernel IBPB（`vmscape=ibpb\|force`） | ✅ **block（唯一有效層）** | VMEXIT→first userspace 前的 IBPB 清掉 guest 污染的 predictor 狀態；`vmscape=off` 則完全無防護。**機率性/開銷折衷**：不是離散 block，而是「overhead（工況相依：UnixBench 1% vs fio 51%）× coverage（哪個 vBTI primitive）」→ results 記錄連續值（B/s、accuracy、成功率分佈），非二值結果（`docs/research/04-microarchitectural-attacks.md` §4.2） |
 
 ## Open Questions / Verification Notes
 
-1. **kernel 釘版**：6.17 主線 / 6.12.47 stable 的確切緩解邊界（survey 05 §8 標 UNCONFIRMED）→ 查 kernel.org doc + stable changelog，pin 我們實測的 kernel 版本。
+1. **kernel 釘版**：6.17 主線 / 6.12.47 stable 的確切緩解邊界（`docs/research/05-defenses-hardening.md` §8 標 UNCONFIRMED）→ 查 kernel.org doc + stable changelog，pin 我們實測的 kernel 版本。
 2. **本機 7800X3D（Zen 4）實測狀態（已驗證）**：Linux `7.3.6-zen1-2-zen` 實測 `/sys/devices/system/cpu/vulnerabilities/vmscape` 回傳 `Mitigation: IBPB before exit to userspace`（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) 與論文歸檔 [`../../references/vmscape-sp26.md`](../../references/vmscape-sp26.md)）。若做 on/off 對照需記錄 `vmscape=off|ibpb|force` 與 microcode 版本。
-3. **patched-QEMU-irrelevant 實證**（survey 05 unknown #3）：patched 10.x QEMU + 無緩解 kernel 仍洩漏 → 證明「patch ≠ µarch 防禦」，作為 matrix 的關鍵對照格。
+3. **patched-QEMU-irrelevant 實證**（`docs/research/05-defenses-hardening.md` unknown #3）：patched 10.x QEMU + 無緩解 kernel 仍洩漏 → 證明「patch ≠ µarch 防禦」，作為 matrix 的關鍵對照格。
 4. **NUMA balancing 設定**記錄（可追溯性；balancing 的暫時性保護不可依賴）。
-5. **results schema**：連續值欄位（B/s / accuracy / success distribution）— 與 10-chan 的 harness schema 協調（survey 04 §4.2 建議）。
+5. **results schema**：連續值欄位（B/s / accuracy / success distribution）— 與 10-chan 的 harness schema 協調（`docs/research/04-microarchitectural-attacks.md` §4.2 建議）。
 6. **Artifact pin**：Zenodo 10.5281/zenodo.17376077 + `github.com/comsec-group/vmscape`；重現 pin：CPU 微架構+微碼版、kernel、QEMU 版、NUMA 設定。

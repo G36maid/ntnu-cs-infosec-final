@@ -1,7 +1,7 @@
 # 調查總覽（Research Survey Index）
 
 > 產生日期：2026-12-14/15 · 用途：期末報告 Related Work + 修補 proposal 引用缺口。
-> 五條調查線由平行 subagent 完成，全部 source-pinned。proposal 原本只有 3 篇參考。
+> 所有條目均附原始出處（source-pinned）。proposal 原本僅引用 3 篇參考資料。
 
 ## 調查方向與檔案
 
@@ -39,7 +39,7 @@
 - `CVE-2026-99999`（"PwnEscape"，Paulos Yibelo / pwn.ai + NebuSec）經查證為真實漏洞（Linux kernel `virtio-net` / TAP `CHECKSUM_PARTIAL` 錯誤驗證，可跨 KVM/QEMU/Firecracker 逃逸）。
 - VDUSE/vhost-user 攻擊面尚無專門學術論文（以灰色文獻與 arXiv 2412.16754 支撐）。
 
-**2026 現實事件校準（06 調查線，2026-12-15）**：
+**2026 現實事件校準（見 06，2026-12-15）**：
 
 - **野外武器化已證實**：VMware ESXi MAESTRO（CVE-2025-22224~22226）列入 CISA KEV，
   證實用於間諜與勒索行動；對照組 SSHole（CVE-2026-123158）披露後 ~40 小時即被
@@ -47,7 +47,7 @@
 - **雲端供應商實質隔離 / 控制面失守**：DigitalOcean `CVE-2026-99312`（Droplet guest
   root 讀 ~127 GB host RAM + 寫 host kernel）、Cloudflare Containers 60 KiB 跨租戶
   殘留（64 KiB block 只清零 4 KiB）、HCP Terraform `HCSEC-2026-64`（GitHub bot 攻陷
-  → CI secrets → 平台全面停機）、Zeabur 共享叢集連環失守 → 2026-12-31 永久關站、
+  → CI secrets → 平台全面停機）、Zeabur 共享叢集多次失守 → 2026-12-31 永久關站、
   Railway 多租戶 build 部分逃逸 → $740k AI key 盜刷、Xen XSA-523
   （CVE-2026-102703/102704，波及 Qubes OS / XCP-ng）。
 - **架構防禦現實破防**：Firecracker（CVE-2026-122192 / CVE-2026-5747）、Cloud

@@ -40,7 +40,7 @@ https://github.com/winmin/awesome-vm-escape
 - Bug: 32-bit integer overflow in `calc_image_hostmem()` (hw/display/virtio-gpu.c) → 512-byte pixman allocation while `res->width` stays ~4 GB → OOB write via `transfer_to_host_2d`, OOB read via `set_scanout`.
 - **The info-leak vehicle is QEMU's VNC server itself**: guest sets an OOB scanout surface, connects to `10.0.2.2:5900` over SLIRP, sends `FramebufferUpdateRequest`, and reads host heap back as raw pixel bytes — the writeup explicitly notes no prior public QEMU escape used VNC as an info-leak vehicle (cf. OtterSec virtio-snd, Talbi/Fariello RTL8139, older SLIRP ICMP leak).
 - Result: full guest→host code exec on QEMU 10.0.2 / macOS arm64 (Calculator). Exploit ~1500 lines C, public.
-- Patch: QEMU 11.0.0 (2026-04-21), commit `c035d5ea`; **not backported to any 10.x stable** — an excellent defense-testing angle (patched vs unpatched 10.x).
+- Patch: QEMU 11.0.0 (2026-04-21), commit `c035d5ea`; **not backported to any 10.x stable** — a direct defense-testing angle (patched vs unpatched 10.x).
 - Caveat: requires VNC enabled (default in Proxmox/libvirt/OpenStack headless deployments; off by default in UTM). Directly relevant to our "-sandbox / VNC hardening" defense matrix.
 
 ### 2. ThreatBook — NVMe Copy DIF/PRACT cross-namespace escape — **rumor #2 CONFIRMED**

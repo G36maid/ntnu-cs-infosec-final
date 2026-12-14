@@ -45,7 +45,7 @@
 - Sub-options: `obsolete=deny` (_sysctl, create_module, uselib, ...), `elevateprivileges=deny` (setuid family, capset), `spawn=deny` (execve, fork, vfork, clone variants; newer: execveat/setns/unshare), `resourcecontrol=deny` (sched_*, setpriority).
 - What it does NOT protect (per QEMU security docs): it only shrinks the *host kernel* attack surface; it does not constrain what an escaped attacker can do inside QEMU's own memory, does not stop memory-corruption escapes, does not stop microarchitectural leaks, and does not reduce filesystem/network access (that's SELinux/namespaces, deployed by libvirt).
   - https://www.qemu.org/docs/master/system/security.html (isolation mechanisms section)
-- Known weaknesses (great for our experiment):
+- Known weaknesses (directly testable in our experiment):
   - spawn=deny regression: `execveat`, `setns`, `unshare` with non-zero arg0 fall through the clone-style argument filter → not blocked. GitLab issue #4671. https://gitlab.com/qemu-project/qemu/-/work_items/4671
   - Generic denylist bypass via 32-bit syscall-argument truncation (affects QEMU #4671 among containerd/systemd/etc.): oss-sec, 2026-10-27. https://seclists.org/oss-sec/2026/q4/400
 - Deployability: flag (`-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny`). libvirt sets these by default when `seccomp_sandbox=1`. https://fedoraproject.org/wiki/QA:Testcase_Virtualization_Seccomp_Sandboxing
@@ -82,9 +82,9 @@
   - sVirt: libvirt SELinux/AppArmor confinement + namespaces + cgroups. https://www.libvirt.org/kbase/qemu-passthrough-security.html
   - Xen deprivileging design doc (qemu as non-dom0 device model): https://xenbits.xen.org/docs/unstable/designs/qemu-deprivilege.html
 - Out-of-process device backends: virtiofsd (above), vhost-user-net/gpu/sound, passt, VDUSE. Effect: memory-corruption escape from QEMU core no longer reaches these parsers, and escaping the daemon gives only its restricted privileges.
-- Google crosvm/Cuttlefish: crosvm is Rust, runs devices in sandboxed child processes (minijail). (minijail detail UNCONFIRMED in this search round — verify at https://chromium.googlesource.com/chromiumos/platform/minijail/ and https://crosvm.dev/book/ before citing in report.)
-- Rust VMMs as architectural defense: Firecracker (Agache et al., USENIX NSDI 2020, `references/firecracker-nsdi20.md`, AWS minimal devices, no QEMU), Cloud Hypervisor, crosvm. GKE Sandbox deploys Kata Containers with Cloud Hypervisor as VMM; gVisor as a userspace-kernel alternative. https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing
-- AWS Nitro: custom hardware offload + Firecracker microVMs; QEMU not in the guest-facing path. (General design doc: https://aws.amazon.com/ec2/nitro/ — UNCONFIRMED details in this search round.)
+- Google crosvm/Cuttlefish: crosvm is Rust, runs devices in sandboxed child processes (minijail). (minijail detail UNCONFIRMED — verify at https://chromium.googlesource.com/chromiumos/platform/minijail/ and https://crosvm.dev/book/ before citing in report.)
+- Rust VMMs as architectural defense: Firecracker (Agache et al., USENIX NSDI 2020, `../../references/firecracker-nsdi20.md`, AWS minimal devices, no QEMU), Cloud Hypervisor, crosvm. GKE Sandbox deploys Kata Containers with Cloud Hypervisor as VMM; gVisor as a userspace-kernel alternative. https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing
+- AWS Nitro: custom hardware offload + Firecracker microVMs; QEMU not in the guest-facing path. (General design doc: https://aws.amazon.com/ec2/nitro/ — UNCONFIRMED details.)
 - Azure: Hyper-V based; Hyper-V was itself fuzzed by HYPERPILL (9 new bugs found) — architectural defense ≠ bug-free. https://www.usenix.org/system/files/usenixsecurity24-bulekov.pdf
 - Key literature:
   - Nioh-PT (ACSAC 2023): virtual-I/O *filtering* framework; 11 rules block exploitation of 4 real device CVEs incl. VENOM (CVE-2015-3456) & CVE-2016-7909, ≤8% overhead. Proves "runtime I/O sequence filtering" is a defense class without patches. https://doi.org/10.1145/3555776.3577687
@@ -95,7 +95,7 @@
 
 ## 4. Academic defense-evaluation work — our gap claim
 - Surveys cover *attacks* (Pék et al. 2013 https://dl.acm.org/doi/10.1145/2480741.2480757 ; Patil & Modi 2019 https://dl.acm.org/doi/10.1145/3287306 ; Sgandurra & Lupu 2016 https://dl.acm.org/doi/10.1145/2856126) but explicitly note that "general mitigations … are not discussed in this survey" — i.e., no attack × defense effectiveness matrix exists there.
-- Defense-evaluation papers exist but each evaluates *one* defense against *a few* CVEs (Nioh-PT: 4 CVEs; FWinst: a handful of emulator CVEs; VMSCAPE §9: µarch mitigations vs. one attack). **No published work systematically measures which deployed defenses (seccomp/glibc/patch-level/config) stop which published QEMU escape chains** — searches on 2026-12-14 (queries in §7) found none. This is our gap claim; re-verify before submission with fresh queries.
+- Defense-evaluation papers exist but each evaluates *one* defense against *a few* CVEs (Nioh-PT: 4 CVEs; FWinst: a handful of emulator CVEs; VMSCAPE §9: µarch mitigations vs. one attack). **No published work systematically measures which deployed defenses (seccomp/glibc/patch-level/config) stop which published QEMU escape chains** — searches on 2026-12-14 found none. This is our gap claim; re-verify before submission.
 - Closest neighbors to cite as "not the same": Nioh-PT, FWinst, Quarantine, Nexen, HYPERPILL (bug-finding, not defense eval), VMSCAPE mitigation evaluation (µarch only).
 
 ## 5. Fuzzing-as-defense (what got hardened because of it)
@@ -120,26 +120,6 @@
   - VMSCAPE (CVE-2025-40300): NOT a QEMU patch — defense = Linux kernel IBPB-before-exit-to-userspace + (partial) CPU µcode; QEMU version is irrelevant; "patched QEMU" does NOT help. https://www.kernel.org/doc/html/latest/admin-guide/hw-vuln/vmscape.html ; https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/
   - libslirp chains: boundary = libslirp version (tcp_emu off since 4.1.0; 2026 CVE fixes in 4.9.5–4.9.8), not QEMU version.
 
-## 7. Queries used (reproducibility)
-- "QEMU -sandbox on seccomp filter what syscalls blocked documentation 2026"
-- "QEMU sandbox mode seccomp cannot protect microarchitectural side channels documentation"
-- "glibc safe-linking tcache key heap hardening exploit mitigation"
-- "QEMU guest-to-host escape defense literature survey"
-- "VMSCAPE QEMU escape exploit microarchitectural 2025 paper"
-- "Hypercube Montage HIPFuzz Nyx QEMU device fuzzing vulnerabilities found hardened"
-- "libslirp removed QEMU default security deprecated -net user"
-- "QEMU stable branch backport security process embargo qemu security page"
-- "QEMU virtio queue validation hardening CVE-2024 virtio-snd CVE-2025 nvme-dif CVE-2024"
-- "QEMU EDU device CVE-2023 CVE-2024 escape fix commit"
-- "QEMU 9.0 10.0 changelog security device emulation hardening virtiofsd sandbox"
-- "academic paper evaluation mitigations hypervisor defense exploit systematic measurement QEMU"
-- "GCP Kata Containers gVisor Azure Hyper-V host escape attack surface cloud provider deployment 2026"
-- "AWS Nitro Firecracker Rust VMM minimal attack surface QEMU not used production"
-- "Montage fuzzer QEMU vulnerable device drivers RAID 2021 found CVEs hardened devices"
-- "QEMU 10.0 changelog virtiofsd vhost-user-sound VDUSE security sandbox"
-- "HIPFuzz hyper-interface fuzzing hypervisor paper"
-- "HYPER-CUBE high-throughput hypervisor fuzzer 2019 QEMU"
-
-## 8. Remaining verification items
+## 7. Remaining verification items
 - crosvm/minijail sandbox specifics; AWS Nitro hardware offload doc details.
 - VMSCAPE IBPB mitigation exact stable-kernel backport versions (host verified: Linux 7.3.6-zen1-2-zen reports `Mitigation: IBPB before exit to userspace`).

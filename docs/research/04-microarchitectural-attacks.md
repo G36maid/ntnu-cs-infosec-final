@@ -92,7 +92,7 @@ guest userspace（GU）攻擊 host userspace（HU，即 QEMU）這條縫隙，�
 - CVE-2020-0543；IEEE S&P 2021（VUSec）。https://www.vusec.net/projects/crosstalk/ — 首個跨核（cross-core）投機洩漏（shared staging buffer）。背景性前輩。
 
 ### 2.8 2024–2026 的「資料取樣族」狀態
-- 此族在 2023 Downfall 後**沒有新的旗艦級 guest→host 案例披露**（Intel 緩解矩陣趨於飽和）；研究重心明顯轉向 **branch predictor 隔離失效**（BPRC/BPI 2025、VMSCAPE 2026）與 AMD SRSO 後續。這是 RQ3 論述的重要脈絡：VMSCAPE 是 2026 年此轉向的代表作。
+- 此族在 2023 Downfall 後**沒有新的大型 guest→host 案例披露**（Intel 緩解矩陣趨於飽和）；研究重心明顯轉向 **branch predictor 隔離失效**（BPRC/BPI 2025、VMSCAPE 2026）與 AMD SRSO 後續。這是 RQ3 論述的重要脈絡：VMSCAPE 是 2026 年此轉向的代表性工作。
 
 ---
 
@@ -152,7 +152,7 @@ guest userspace（GU）攻擊 host userspace（HU，即 QEMU）這條縫隙，�
 4. **結果欄位語意**：microarch 攻擊的 outcome 是「B/s + accuracy + 成功率分佈」而非「成功/失敗二值」，results/ CSV schema 建議容忍連續值。
 
 ### 4.3 比 VMSCAPE 更新的東西（2026 年末，截至本調查日）
-- 檢索（queries: "new transient execution attack 2026"、"branch predictor attack 2026 USENIX/NDSS/CCS"、"AMD Zen 5 VMSCAPE microcode advisory"）**未發現任何已公開、比 VMSCAPE（S&P 2026, 2025-09 披露）更新旗艦的 guest→host Spectre-BTI 攻擊**。
+- 檢索（queries: "new transient execution attack 2026"、"branch predictor attack 2026 USENIX/NDSS/CCS"、"AMD Zen 5 VMSCAPE microcode advisory"）**未發現任何已公開、比 VMSCAPE（S&P 2026, 2025-09 披露）更新的大型 guest→host Spectre-BTI 攻擊**。
 - 相鄰的新近工作仍是以 BPI/BPRC（USENIX Sec 2025）與 VMSCAPE 本身為最前沿；VMSCAPE 論文 §10 自陳為「第一個真正的 end-to-end guest→host-user 攻擊」。
 - ⚠️ UNCONFIRMED：持續追蹤點——AMD/Intel 2026 微碼是否加入 host/guest BTB tagging（論文建議的根治方案）、以及 S&P/USENIX 2026 cycle 中對 vBHI（host-user BHB gap）的後續實作攻擊。若要補，追蹤 comsec.ethz.ch 與 vusec.net 的 projects 頁。
 

@@ -22,14 +22,14 @@
 **兩個方向的原語**：
 
 1. `transfer_to_host_2d` → OOB **write**（guest → host heap）；
-2. `set_scanout` → OOB **read**，且讀出的資料經 VNC server 直接當像素序列化給 client → **VNC 是 info-leak 車輛**：guest 經 SLIRP 連 `10.0.2.2:5900` 送 `FramebufferUpdateRequest`，host heap 以原始像素位元組回傳。survey 02 指出這是**首個以 VNC 作為 leak 車輛的公開 QEMU escape**（對照：OtterSec virtio-snd 的 in-band leak、舊 SLIRP ICMP leak）。
+2. `set_scanout` → OOB **read**，且讀出的資料經 VNC server 直接當像素序列化給 client → **VNC 是 info-leak 車輛**：guest 經 SLIRP 連 `10.0.2.2:5900` 送 `FramebufferUpdateRequest`，host heap 以原始像素位元組回傳。`docs/research/02-industry-writeups.md` 指出這是首個以 VNC 作為 leak 車輛的公開 QEMU escape（對照：OtterSec virtio-snd 的 in-band leak、舊 SLIRP ICMP leak）。
 
 **部署面差異**：VNC 在 headless 部署（Proxmox/libvirt/OpenStack）預設開啟；UTM 預設關閉 → 同一 bug 的實際暴露面因平台而異。結果：QEMU 10.0.2 / macOS arm64 完整 guest→host code exec（Calculator demo）；UTM 同受影響（maintainer 回應見 UTM#7695）。
 
 ## Patch & Version Boundary Analysis
 
 - **Fix commits**：`c035d5ea`（2026-03-11 authored、03-17 merged）+ `2a886bd`，隨 **QEMU 11.0.0**（2026-04-21）出貨。
-- **未 backport 到任何 10.x**（survey 03 §4：recurring 2026 pattern——fix 只進 mainline；UTM 等 downstream 綁 10.0.2 持續暴露）→ 本鏈是五條中**最乾淨的 patched/unpatched A/B**：10.0.x vs 11.0.0+，同 codebase 主線、版本界線官方明確。
+- **未 backport 到任何 10.x**（`docs/research/03-cves-advisories-2025-2026.md` §4：recurring 2026 pattern——fix 只進 mainline；UTM 等 downstream 綁 10.0.2 持續暴露）→ 本鏈是五條中版本界線最明確的 patched/unpatched A/B：10.0.x vs 11.0.0+，同 codebase 主線、邊界官方明確。
 - **Disclosure 時間線**：ZDI 協調 → fix 2026-03-17 → 11.0.0 發布日 2026-04-21 公開 → writeup 04-28 → 完整 WRITEUP.md 2026-09-25。
 
 ## Defense-Layer Interaction Table

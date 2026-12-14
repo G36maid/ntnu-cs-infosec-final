@@ -21,7 +21,7 @@ libvirt/OpenStack/Proxmox 的預設堆疊。KVM 2007 年的設計就把裝置模
 userspace（kernel 只管 CPU/記憶體虛擬化），所以 guest 能直接觸及的 host 解析面就是
 device model——2026 年的 escape 案例幾乎全部落在這條邊界或更深的 kernel 層。
 
-**錨點**：[KVM OLS'07](references/kvm-ols07.md)（架構分工）；`docs/research/03`
+**錨點**：[KVM OLS'07](../references/kvm-ols07.md)（架構分工）；`docs/research/03`
 （2026 月度時間線：escape-class 重心移向 kernel）。
 
 ## Q3. Guest-to-host escape 跟一般 VM 內漏洞差在哪？
@@ -54,12 +54,12 @@ QEMU 位址空間（天然 FLUSH+RELOAD buffer）、MMIO dispatch 的間接分�
 controlled victim branch。論文實證 Zen 5 上 154 B/s、99.85% byte accuracy、68% 成功率，
 median 102 秒洩出磁碟加密 key——受害者是**未修補的 QEMU 行程**。
 
-**錨點**：[VMSCAPE S&P'26](references/vmscape-sp26.md)（`references/` 有 PDF+MD 全文）；
+**錨點**：[VMSCAPE S&P'26](../references/vmscape-sp26.md)（`references/` 有 PDF+MD 全文）；
 `chains/vmscape/README.md`。
 
 ## Q6. 「防禦邊界 = bug 位置」是什麼意思？舉例。
 
-**答**：一條 escape 只會被位於 bug 所在邊界內的防禦擋住。三個最乾淨的例證：
+**答**：一條 escape 只會被位於 bug 所在邊界內的防禦擋住。三個最直接的例證：
 seccomp/`-sandbox` 過濾的是 host syscall 面，對 QEMU 自身 heap 的 memory corruption
 零效果；patched QEMU 對 VMSCAPE 零效果（bug 在 CPU predictor，防禦是 kernel
 `vmscape=ibpb`）；換成 Firecracker 這種 Rust VMM 消除 QEMU device model 面，但
@@ -155,7 +155,7 @@ gVisor 2026-12 預設設定 **4 洞串聯**（3 systrap + DirectFS）直達 host
 ## 答題要領
 
 - 每題結構：**一句結論 → 一個證據（數字/commit/表格）→（需要的話）一句伏筆**。
-- 常見追問的彈藥：Q5 追問「為何不修 CPU」→ 兩廠判定軟體緩解（kernel IBPB）即可，
+- 常見追問的應對：Q5 追問「為何不修 CPU」→ 兩廠判定軟體緩解（kernel IBPB）即可，
   無需微碼；根治要未來硬體 domain tagging。Q6 追問「sVirt 有用嗎」→ 不擋 escape 本體，
   壓縮 post-escape 行動面（guide §3 #11）。Q7 追問「怎麼追無 CVE 的」→ GitLab issues
   + oss-security + stable round-ups（guide §2 陷阱 3）。

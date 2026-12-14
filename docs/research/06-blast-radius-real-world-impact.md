@@ -2,7 +2,7 @@
 
 > 調查日期：2026-12-15。目的：回答「這些 hypervisor escape 在真實世界的爆炸半徑多大？有沒有發生野外利用（in-the-wild）與實質營運損失？」，避免報告只停留在實驗室威脅模型。
 
-## 1. 核心結論（誠實對照）
+## 1. 核心結論
 
 1. **QEMU/KVM 2026 漏洞目前以「研究披露／CTF／緊急修補」為主，尚無公開證實的大規模野外勒索或資料外洩事件**——但這不代表沒有實質影響：**緊急全機隊 livepatch、非排程重開機、以及效能回退（I/O 開銷）本身就是真實營運成本**。
 2. **野外真實武器化與實質損失已經發生在商業 hypervisor（VMware ESXi）**：2025–2026 的 **MAESTRO 攻擊行動**（CVE-2025-22224 / 22225 / 22226，VMCI + HGFS 串聯逃逸）列入 CISA KEV，並被證實用於真實企業間諜與勒索軟體行動——證明「guest-to-host escape 串聯鏈」已從學術研究進入實戰武器庫。
@@ -16,7 +16,7 @@
 | **特定功能／非預設配置裝置**<br>NVMe DIF/PRACT (`#4173`)、virtio-snd (`CVE-2026-3195`) | 需特定多 namespace + DIF/PRACT，或掛載虛擬音效卡 | QEMU user process（單一 VM 行程） | **中低（桌面虛擬化 / 特定客製雲端）** | 雲端 IaaS 通常不掛音效卡；若開啟 sVirt/SELinux，逃逸後仍被鎖在單一 VM context 內，無法直接橫移鄰居 VM |
 | **高頻 headless 雲端／桌面裝置**<br>virtio-gpu + VNC (`CVE-2026-3886`)、9pfs (`CVE-2026-93834`) | VNC 在 Proxmox / OpenStack / libvirt headless 常開；macOS UTM 用 10.0.2（未獲 backport） | QEMU user process（9pfs 可直接讀寫 host 檔案） | **中（自建私有雲、VPS、開發者本機 UTM）** | 10.x 未 backport 導致大量下游發行版與桌面端長期暴露；需手動升級主版本或關閉 VNC / 改用 `virtiofsd` |
 | **Host Kernel 子系統（KVM / vhost / 網路）**<br>Januscape (`CVE-2026-53359`)、Zapscape (`CVE-2026-64561`)、ITScape (`CVE-2026-46316`)、Vghost (`CVE-2026-74580`)、PwnEscape (`CVE-2026-99999`) | KVM/x86、arm64、virtio-net/TAP 皆為**核心預設路徑**（Januscape/Zapscape 需 nested virt；PwnEscape 跨 QEMU/KVM/Firecracker） | **Host Kernel Ring 0（root）** | **極大（整台實體機所有租戶失守 + 跨雲端堆疊）** | 無論 QEMU `-sandbox`、SELinux、甚至換成 Firecracker（Rust VMM）都**無法阻擋**；DigitalOcean、Proxmox、主流 Linux 發行版被迫緊急 livepatch（KernelCare）或重開機；單一低階租戶可癱瘓整台實體節點（kernel panic）或竊取全部鄰居 VM 資料 |
-| **CPU 微架構共享狀態**<br>VMSCAPE (`CVE-2025-40300`)、Skyfall / StackWarp (`CVE-2025-29943`) | **預設配置即受影響**（AMD Zen 1–5、部分 Intel；無需特權、無需特殊裝置） | 讀取 host QEMU process 記憶體（154 B/s，含磁碟加密金鑰）；不直接給 host shell | **大（所有受影響 CPU 的多租戶節點，機密性破壞）** | 無硬體微碼解方，全靠 Linux kernel IBPB-before-exit-to-userspace；**實質效能損失**：一般運算約 1%，但 virtio disk I/O 密集負載在 Zen 4 上達 **51% 開銷**，逼迫雲端商在安全與 I/O 吞吐間硬扛成本 |
+| **CPU 微架構共享狀態**<br>VMSCAPE (`CVE-2025-40300`)、Skyfall / StackWarp (`CVE-2025-29943`) | **預設配置即受影響**（AMD Zen 1–5、部分 Intel；無需特權、無需特殊裝置） | 讀取 host QEMU process 記憶體（154 B/s，含磁碟加密金鑰）；不直接給 host shell | **大（所有受影響 CPU 的多租戶節點，機密性破壞）** | 無硬體微碼解方，全靠 Linux kernel IBPB-before-exit-to-userspace；**實質效能損失**：一般運算約 1%，但 virtio disk I/O 密集負載在 Zen 4 上達 **51% 開銷**，迫使雲端供應商在安全與 I/O 吞吐之間權衡取捨 |
 | **商業 Hypervisor（對照：已野外武器化）**<br>VMware ESXi MAESTRO (`CVE-2025-22224/22225/22226`)、Pwn2Own Berlin 2026 (`CVE-2026-47876`) | 企業資料中心預設部署 | 突破 VMX sandbox 直達 ESXi hypervisor 核心（跨租戶） | **極大（已造成實質企業損失）** | 列入 **CISA KEV**，確認遭間諜與勒索軟體組織野外利用，一次突破即可加密整台 ESXi 主機上所有 VM |
 
 ## 3. 2026 年「架構防禦（Rust VMM / Sandbox）」的現實破防案例
@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | **野外武器化速度** | 披露後 **~40 小時**即被 GreyNoise 觀測到大規模野外利用（竊取 cloud metadata、植入 TAC Agent / 挖礦） | 目前無大規模自動化掃描（需先取得 guest 權限＋特定裝置或 heap/kernel 佈局） | 已入 CISA KEV，用於定向企業間諜與勒索行動 |
 | **單次突破爆炸半徑** | 單一 guest VM / 容器（水平擴張靠全網掃描） | **整台實體節點的全部租戶**（垂直突破隔離邊界） | 整台 ESXi 主機與其承載的所有企業 VM |
-| **殺傷鏈關係** | **初始入口（Initial Access）** | **垂直逃逸（Escape to Host / Ring 0）** | 結合勒索軟體（如 2026 針對 Proxmox/ESXi 強制關機並摧毀備份的 Pay2Key 變種）造成毀滅性停機 |
+| **殺傷鏈關係** | **初始入口（Initial Access）** | **垂直逃逸（Escape to Host / Ring 0）** | 結合勒索軟體（如 2026 針對 Proxmox/ESXi 強制關機並摧毀備份的 Pay2Key 變種）造成大規模停機 |
 
 **關鍵洞見**：高頻網路漏洞（如 SSHole）與 hypervisor 逃逸不是彼此互斥，而是**上下游串聯關係**——SSHole 讓攻擊者在數十小時內拿到大量雲端租戶 guest 的存取權，而 hypervisor 隔離正是防止單一被攻陷的 Alpine guest 橫向波及同節點其他租戶與實體主機的**最後一道防線**。
 
@@ -50,16 +50,16 @@
    - **架構啟示**：跨租戶隔離不只靠 hypervisor，任何跨租戶共享資源（CPU BPU 如 VMSCAPE、kernel 記憶體如 `CVE-2026-99312`、儲存池如 Cloudflare）只要「狀態清理不完整」，就會直接造成實質跨租戶資料外洩。
 3. **HashiCorp / HCP Terraform 重大入侵與全面停機（`HCSEC-2026-64`，2026-12-05–12）**
    - 攻擊者於 12/05 攻陷兩支 HashiCorp GitHub bot 帳號並向 ≥12 個 repo（含 Vault、Consul、Packer 與 Terraform providers）推送惡意 branch 竊取 CI/CD secrets，12/09 進一步入侵 **HCP Terraform** 雲端平台（存放客戶 Terraform state files、provider credentials、org tokens）。HashiCorp 緊急**全面下線停機** HCP Terraform 與 HCP Waypoint，12/11–12 確認部分客戶受直接影響（自架 on-prem 版本與官方釋出 binary 未受波及）。
-   - **邊界對照**：這起事件屬於 **Control Plane / IaC 供應鏈失守**，與本專題聚焦的 **Data Plane / Hypervisor 隔離失守**構成雲端安全的一體兩面——即使 Control Plane 固若金湯，單一租戶透過 `CVE-2026-99312` / `VMSCAPE` 仍能從 Data Plane 橫向擊穿同節點；反之亦然。
+   - **邊界對照**：這起事件屬於 **Control Plane / IaC 供應鏈失守**，與本專題聚焦的 **Data Plane / Hypervisor 隔離失守**構成雲端安全的一體兩面——即使 Control Plane 防護完好，單一租戶透過 `CVE-2026-99312` / `VMSCAPE` 仍能從 Data Plane 橫向擊穿同節點；反之亦然。
 
-4. **Zeabur 共享叢集連環失守致平台永久關閉（2026-08 & 2026-10 → 2026-12-31 關站）**
+4. **Zeabur 共享叢集多次失守致平台永久關閉（2026-08 & 2026-10 → 2026-12-31 關站）**
    - 2026-08-27 攻擊者從共享叢集上單一用戶容器（NextChat MCP 授權缺陷）切入，跨越內部邊界存取存有未過期平台 API key 的 routing cache 與 AWS root key；2026-10-14–15 又因殘留未輪替的明文內部管理憑證遭二次入侵，波及超過 **321,000 帳號**、約 **320 萬筆環境變數紀錄**，並取得多台 GCP 專屬主機 root 權限及掛載客戶磁碟複本。最終 Zeabur 宣布於 **2026-12-31 永久停止營運**。
-   - **商業存亡級爆炸半徑**：與 DigitalOcean（hypervisor 層）、Cloudflare（儲存池狀態清理層）、HCP Terraform（CI/CD 控制面）並列，Zeabur 展現了**共享多租戶容器叢集缺乏嚴格硬體虛擬化隔離與最小權限邊界時，單一租戶被攻陷即可升級成毀滅整間公司的商業災難**。
+   - **公司存續層級的衝擊**：與 DigitalOcean（hypervisor 層）、Cloudflare（儲存池狀態清理層）、HCP Terraform（CI/CD 控制面）並列，Zeabur 展現了**共享多租戶容器叢集缺乏嚴格硬體虛擬化隔離與最小權限邊界時，單一租戶被攻陷即足以導致整間公司停止營運**。
 
 5. **Railway 多租戶建置隔離逃逸與 AI API Key 盜刷事件（2026-10-20–21，11/10 事後報告）**
    - 攻擊者利用 Railway 多租戶 build 基礎設施未知漏洞達成**部分檔案系統隔離逃逸**，讀取底層 host VM 上的內部 container registry 憑證，再結合內部 Temporal 服務權限重疊與錯誤 OIDC 綁定橫向提權，專門竊取 AI API keys（用於模型蒸餾）。
    - **可量化實質損失**：估計最多 **1.85%（約 100,000 個）workspaces** 的環境變數面臨解密風險、**1,852 名用戶**的 GitHub OAuth / BYOK 憑證外洩、下游遭盜刷約 **$740,000 美元** AI token 費用，迫使 Railway 緊急暫停全平台建置部署並要求全面輪替密鑰。
-   - **直接印證**：不需要拿下整個 Ring 0，光是「從多租戶建置環境讀到 host VM 檔案」的**部分隔離逃逸**（類似 `9pfs` / `virtio-gpu+VNC` / `VMSCAPE` 這種 info-leak 或檔案讀寫原語），只要疊上內部憑證重疊，就能瞬間造成數十萬美元直接財損。
+   - **直接印證**：不需要拿下整個 Ring 0，光是「從多租戶建置環境讀到 host VM 檔案」的**部分隔離逃逸**（類似 `9pfs` / `virtio-gpu+VNC` / `VMSCAPE` 這種 info-leak 或檔案讀寫原語），只要疊上內部憑證重疊，即可造成數十萬美元等級的直接財損。
 
 6. **Vercel（2026-04 內部事件 & 2026-10 VerCellBreak）與容器／MicroVM 生態（Kata / runc / containerd / Dokploy）**
    - **Vercel**：2026-04 因員工第三方 AI 工具（Context.ai）OAuth token 外洩波及內部系統；2026-10 披露 **VerCellBreak**，展示 AI agent 在受限 sandbox 中透過 TLS 憑證鏈 AIA extension 繞過 egress 白名單外洩金鑰。

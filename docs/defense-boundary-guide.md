@@ -8,7 +8,7 @@
 
 一條 guest-to-host escape **只會被「位於 bug 所在邊界之內」的防禦擋住**。
 跨層部署的防禦對不在該層的 bug 是 no-op——2026 年的 5+4 條公開 chain 把這個原則
-實證得非常乾淨。防御對策的第一步因此不是「加開關」，而是**先定位 bug 落在哪一層**：
+實證得很清楚。防禦對策的第一步因此不是「加開關」，而是**先定位 bug 落在哪一層**：
 
 | 層 | Bug 位置 | 2026 代表案例 | 有效防禦 | 無效防禦（常見誤配） |
 | --- | --- | --- | --- | --- |
@@ -27,9 +27,9 @@
 
 ### L1 — QEMU userspace device model
 
-KVM 架構自 2007 年（[KVM OLS'07](references/kvm-ols07.md)）即把裝置模擬放在 QEMU
+KVM 架構自 2007 年（[KVM OLS'07](../references/kvm-ols07.md)）即把裝置模擬放在 QEMU
 userspace、CPU/記憶體虛擬化放在 kernel module——device model 是 guest 唯一能直接
-觸及的 host 端解析面，也是 2026 年 QEMU 側 escape 的主戰場。in-process 模型下，
+觸及的 host 端解析面，也是 2026 年 QEMU 側 escape 的主要攻擊面。in-process 模型下，
 裝置層 OOB 直接等於 host 記憶體破壞（edu、nvme-dif 都以 QEMU heap 內函式指標為目標）。
 
 - **有效**：patched QEMU（per-bug）、把裝置從 config 移除（surface elimination）、
@@ -53,7 +53,7 @@ userspace、CPU/記憶體虛擬化放在 kernel module——device model 是 gue
   memory corruption 即便發生，也被限縮在 daemon 的特權與目錄內。
 - **工程結論**：檔案共享面一律 9pfs → virtiofs。這正是 L1→L2 的 boundary shift：
   bug 位置若被移出行程，L1 的防禦（QEMU patch）就不再需要對它負責。
-  [SoK: driver isolation](references/sok-driver-isolation-24.md) 系統化同一論點：
+  [SoK: driver isolation](../references/sok-driver-isolation-24.md) 系統化同一論點：
   isolation framework 能壓縮 attack surface，但**殘餘 surface 隨程式碼一起移動**——
   vhost-user/libvhost-user 自己仍需 queue validation 修補（QEMU 10.0.13 backports）。
   學術先例：Nexen（NDSS'17）per-device slicing、Quarantine（RAID'23）user-level slices。
@@ -79,7 +79,7 @@ userspace、CPU/記憶體虛擬化放在 kernel module——device model 是 gue
 
 ### L4 — CPU microarchitecture：VMSCAPE
 
-VMSCAPE（CVE-2025-40300，ETH Zurich，IEEE S&P 2026，[references/vmscape-sp26.md](references/vmscape-sp26.md)）
+VMSCAPE（CVE-2025-40300，ETH Zurich，IEEE S&P 2026，[references/vmscape-sp26.md](../references/vmscape-sp26.md)）
 是第一個**惡意 KVM guest 從未修 QEMU host 行程洩出任意記憶體**的 Spectre-BTI 攻擊：
 
 - **為何 incomplete**：既有硬體緩解（eIBRS/AutoIBRS）的 BTB target tagging 以
@@ -120,7 +120,7 @@ VMSCAPE（CVE-2025-40300，ETH Zurich，IEEE S&P 2026，[references/vmscape-sp26
 - 對照組：同期 9pfs CVE-2026-93834 有完整 backport（10.0.14+/11.0.5+/11.1.2+）。
 - 教訓：**patched 是 per-branch 屬性**。升級決策必須查「我跑的 stable branch 是否
   收錄該 commit」，不能假設 CVE 修復會自動出現在上一個 major 的 stable 線。
-  本鏈因此成為最乾淨的 patched/unpatched A/B：10.0.x vs 11.0.0+。
+  本鏈因此成為邊界最明確的 patched/unpatched A/B：10.0.x vs 11.0.0+。
 
 ### 陷阱 3 — CVE-less escape：QEMU narrowed `.secure` boundary 之下
 
@@ -145,7 +145,7 @@ VMSCAPE（CVE-2025-40300，ETH Zurich，IEEE S&P 2026，[references/vmscape-sp26
 **L1 — QEMU 行程**
 1. **裝置盤點與剪裁**：移除未用裝置（edu/CXL/多餘 audio 等）——surface elimination
    是唯一同時對 L1 全類別有效的非 patch 防禦。架構標竿：Firecracker
-   （[NSDI'20](references/firecracker-nsdi20.md)）以最小裝置集 + memory-safe VMM
+   （[NSDI'20](../references/firecracker-nsdi20.md)）以最小裝置集 + memory-safe VMM
    消除 legacy device model 面。
 2. **QEMU 版本對齊 per-chain 邊界**：edu ≥ `abb4251`、virtio-snd ≥ 2026-03 fix
    （**不是** 9.1.0）、virtio-gpu ≥ 11.0.0、nvme ≥ `0b9935a8`；確認你的 stable
@@ -179,7 +179,7 @@ VMSCAPE（CVE-2025-40300，ETH Zurich，IEEE S&P 2026，[references/vmscape-sp26
 
 **L4 — µarch**
 10. **µarch 防禦獨立於 VMM 選型**：Firecracker/crosvm（Rust VMM，见 NSDI'20 與
-    [SoK driver isolation](references/sok-driver-isolation-24.md)）消除 L1 面，
+    [SoK driver isolation](../references/sok-driver-isolation-24.md)）消除 L1 面，
     但 PwnEscape 跨 Firecracker、VMSCAPE 跨任何 VMM——「換 VMM」只對 L1/L2 有效，
     對 L3/L4 是誤配。
 

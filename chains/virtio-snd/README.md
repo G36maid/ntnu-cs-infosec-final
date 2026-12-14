@@ -17,7 +17,7 @@
 
 **裝置架構**：`hw/audio/virtio-snd.c` 實作 VIRTIO Sound spec——stream 管理（PCM_INFO 等 control 訊息）+ RX/TX virtqueue 的 PCM 傳輸。host 端 callback（`virtio_snd_pcm_in_cb` / out_cb）在 guest iov buffer 與 host audio backend（ALSA/PulseAudio…）之間搬移音訊資料（`AUD_read`/`AUD_write`）。
 
-**Root cause（survey 02 item 6 的三個互補尺寸不一致）**：
+**Root cause（`docs/research/02-industry-writeups.md` item 6：三個互補尺寸不一致）**：
 
 1. `virtio_snd_handle_rx_xfer()` 的 size 計算 integer underflow → buffer under-allocation；
 2. `virtio_snd_pcm_in_cb()` 未檢查 iov 是否塞得進 data buffer（max_size mismatch）→ ≤8-byte 小幅 OOB；
@@ -44,13 +44,13 @@
 | `-sandbox on,spawn=deny`（含 #4671 已知繞過） | ⚠️ **degrade：只斷尾段** | heap 破壞/leak 階段不受 seccomp 影響；尾段 `system()`（fork+execve）落在 spawn=deny denylist → 擋在 exec 邊界。PoC 是否可改走 #4671 `execveat` 路徑／32-bit 截斷繞過 → 實驗點 |
 | seccomp-strict | ⚠️ **degrade（同上 + 提權面縮減）** | exec 邊界外，記憶體破壞階段完全可達；elevateprivileges=deny 只限制 escape 後動作 |
 | vnc-off | — n/a | leak 是 in-band heap，非 VNC 車輛 |
-| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade；已實證不擋** | OtterSec exploit 在 **glibc 2.43**（含 safe-linking + hook removal）上成功：≥2.32 safe-linking 靠 heap leak 滿足（in-band leak 即可）；≥2.34 hook removal 無關緊要——hijack 目標是裝置結構函式指標（`VirtQueue.handle_output`），不是 malloc hook。→ 本鏈是 survey 05 unknown #2（端到端斷 vs 只多一步 leak）的最佳量測對象：對比 2.27 / 2.32 / 2.35 的成功率與步驟數 |
+| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade；已實證不擋** | OtterSec exploit 在 **glibc 2.43**（含 safe-linking + hook removal）上成功：≥2.32 safe-linking 靠 heap leak 滿足（in-band leak 即可）；≥2.34 hook removal 無關緊要——hijack 目標是裝置結構函式指標（`VirtQueue.handle_output`），不是 malloc hook。→ 本鏈是 `docs/research/05-defenses-hardening.md` unknown #2（端到端斷 vs 只多一步 leak）的直接量測對象：對比 2.27 / 2.32 / 2.35 的成功率與步驟數 |
 | patched QEMU | ✅ **block（per-bug，分兩層）** | ≥9.1.0 擋 7730 類；≥2026-03 fix 擋 OtterSec 類。版本釘錯層級會得到錯誤的 matrix 結論（見上節） |
 | kernel IBPB（`vmscape=ibpb\|force`） | — n/a | predictor 狀態屏障，對 memory corruption 無作用 |
 
 ## Open Questions / Verification Notes
 
-1. **glibc 矩陣**（2.27 / 2.32 / 2.35）：端到端斷掉、還是只多一次 leak（survey 05 unknown #2）？n=10 量測成功率退化曲線。
+1. **glibc 矩陣**（2.27 / 2.32 / 2.35）：端到端斷掉、還是只多一次 leak（`docs/research/05-defenses-hardening.md` unknown #2）？n=10 量測成功率退化曲線。
 2. **audio backend 相依**：~4096-byte OOB 是 ALSA backend 數字 → env/ 需釘 backend；本機若無 ALSA，其他 backend 的 OOB 長度/可行性需先量測。
 3. **9.1.0 build 對 2026 pair 的實測**：以 affected range 推論仍 vulnerable → 用 9.1.0 build 實際驗證，把推論變證據。
 4. **trigger 對齊**：guest kernel/config、virtio queue 參數（現有 README notes）；exploit 為公開程式碼，對齊時只調環境不寫新攻擊碼（repo 紅線）。

@@ -51,7 +51,7 @@
 | [CVE-2026-8348](https://gitlab.com/qemu-project/qemu/) | 2026-H1 | 9pfs xattr | n/a | xattr FID limit missing → memory exhaustion | Y | N | Debian tracker |
 | [CVE-2026-5763](https://gitlab.com/qemu-project/qemu/) | 2026-H1 | virtio-scsi | n/a | Request size mismatch → corruption/DoS | Y | **?** | Debian tracker |
 | CVE-2026-18204, CVE-2026-66899 | 2026 | misc (low severity) | low | details not published in surveyed trackers (UNCONFIRMED detail) | — | N | [Snyk](https://security.snyk.io/package/linux/debian%3A14/qemu) |
-| CVE-2026-118594 / 118490 / 135062 / 132127 / 128868 / 135813 | 2026 Q4 | (RHEL qemu-kvm + misc; descriptions not surfaced in this pass) | — | UNCONFIRMED — see [Debian tracker](https://security-tracker.debian.org/tracker/source-package/qemu) | — | — | Debian tracker |
+| CVE-2026-118594 / 118490 / 135062 / 132127 / 128868 / 135813 | 2026 Q4 | (RHEL qemu-kvm + misc; descriptions not available in surveyed trackers) | — | UNCONFIRMED — see [Debian tracker](https://security-tracker.debian.org/tracker/source-package/qemu) | — | — | Debian tracker |
 
 ### QEMU 2026 guest-to-host escapes WITHOUT a CVE number (QEMU security team declined / none assigned)
 
@@ -133,7 +133,7 @@
 1. **Escape-class volume shifted to the kernel in 2026** — Januscape (x86, both vendors), ITScape (arm64),
    Vghost (vhost/QEMU heap). QEMU-userland escapes were mostly 9pfs, virtio-gpu, and undocumented NVMe.
 2. **QEMU's CVE lane is shrinking**: the Dec-2026 `.secure` boundary excludes TCG, HVF, virtio-gpu-GL,
-   non-XHCI USB, and effectively de-prioritized NVMe/CXL — the juiciest 2026 escapes (Icarus, DIF/PRACT,
+   non-XHCI USB, and effectively de-prioritized NVMe/CXL — the most consequential 2026 escapes (Icarus, DIF/PRACT,
    QEMUtiny) carry **no CVE**. Our matrix should track GitLab issues + oss-security, not NVD alone.
 3. **Reproduction targets** (see §7) skew toward the no-CVE NVMe pair and the CVE-less-but-fully-written-up
    set; all our anchors (VMSCAPE / virtio-snd / EDU) have direct 2026 lineage: virtio-snd got
@@ -151,7 +151,8 @@ raw issue/patch; for CVE'd items it means the CVE record exists but no exploitat
 1. **QEMU NVMe Copy DIF/PRACT heap OOB ([GitLab #4173](https://gitlab.com/qemu-project/qemu/-/work_items/4173))** —
    full PoC chain (OOB-read ASLR defeat → e1000 function-pointer hijack → host RCE) published only as a
    GitLab issue; no blog/paper. Mechanism (source-vs-dest geometry mismatch in `nvme_copy`) is close to our
-   NVMe/ virtio-adjacent skillset, runs on `-accel tcg`, single boot, and is explicitly our kind of target.
+   NVMe/ virtio-adjacent skillset, runs on `-accel tcg`, single boot, and fits the project's
+   device-emulation reproduction scope.
 2. **QEMUtiny / CXL mailbox chain (V12 Security)** — PoC on GitHub but no writeup; two clean,
    individually-understandable bugs (GET_LOG OOB read, SET_FEATURE OOB write) in `hw/cxl/cxl-mailbox-utils.c`;
    maintainers consider CXL outside the security boundary, so it's unmaintained and unlikely to get hardening —
