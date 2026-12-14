@@ -45,5 +45,5 @@ config 一致。
 - baseline / sandbox / seccomp-strict / vnc-off / glibc-pinned / patched /
   vmscape-off|ibpb|force 的定義見 `defenses.json` 的 `defenses` 物件
 - unpatched build ref：edu-device 與 virtio-snd 待對 writeup 釘版
-  （`defenses.json` 內 `ref: null`）；nvme-dif = `v11.1.0-rc3`；
-  virtio-gpu-vnc = `v10.2.0`
+  （`defenses.json` 內 `ref: null`）；nvme-dif = `v11.1.0`（本機原始碼實證
+  release 亦未含 fix `0b9935a8`）；virtio-gpu-vnc = `v10.2.0`

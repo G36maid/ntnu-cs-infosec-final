@@ -112,14 +112,16 @@
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "v11.1.0 已包含 2025-11 的 edu hardening（abb4251）"
+          "note": "v11.1.0 已包含 2025-11 的 edu hardening（abb4251）；本機原始碼實證 hw/misc/edu.c:106-161"
         }
       },
       "patched_boundary": {
         "commit": "abb42519267532de959534d0d27459ac9aba985d",
         "commit_short": "abb4251",
-        "version": null,
+        "upstream_commit": "42f599172ae0",
+        "version": "v11.1.0",
         "landed": "2025-11",
+        "verified": "本機 QEMU v11.1.0（84f07211）hw/misc/edu.c:106-161 已含 edu_check_range() 強制守衛（results/patch-diff-verification.md）",
         "note": "hw/misc/edu: restrict dma access to dma buffer（42f599172ae0 的 stable cherry-pick；GitLab issue #3852）。edu 為 CONFIG_TEST_DEVICES 測試裝置，distro build 不內建 — self-built QEMU 的 unpatched 是預設"
       },
       "matrix": {
@@ -152,7 +154,7 @@
       "patched_boundary": {
         "commit": "bcb53328aa70023f1405fade4e253e7f77567261",
         "commit_short": "bcb53328aa70+7994203bb1b8",
-        "version": ">= 10.2.2 / v11.1.0",
+        "version": "v11.1.0",
         "landed": "2026-03",
         "note": "雙邊界：9.1.0（98e77e3dd8dd）對 CVE-2024-7730 修補不完整；OtterSec 2026-03 鏈（CVE-2026-3195，影響 8.2.0-10.2.1）由 bcb53328aa70 + 7994203bb1b8 完整修補，本機 v11.1.0 已實證包含"
       },
@@ -216,15 +218,16 @@
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "≥ 11.0.0 即 patched；本機 v11.1.0 build 可先驗證「擋住」"
+          "note": "≥ 11.0.0 即 patched；本機 v11.1.0 原始碼實證 hw/display/virtio-gpu.c:230-298 已含 64-bit 重寫與 size > UINT32_MAX 拒絕路徑"
         }
       },
       "patched_boundary": {
         "commit": "c035d5ea",
-        "commit_short": "c035d5ea",
+        "commit_short": "c035d5ea + 2a886bd",
         "version": ">= 11.0.0",
-        "landed": "2026",
-        "note": "calc_image_hostmem() 整數溢位修復；未 backport 到 stable"
+        "landed": "2026-04-21",
+        "verified": "本機 QEMU v11.1.0（84f07211）hw/display/virtio-gpu.c:230-298 已含 calc_image_hostmem() 64-bit 乘法 + uint32 上限檢查（results/patch-diff-verification.md）",
+        "note": "calc_image_hostmem() 整數溢位修復（CVE-2026-3886 / ZDI-CAN-27578）；c035d5ea + 2a886bd 進在 11.0.0，未 backport 到 10.x stable → 最乾淨的 10.x (unpatched) vs 11.0.0+ (patched) 分界"
       },
       "matrix": {
         "baseline": { "applicable": true, "goal": "≤10.x build + VNC listener → 整數溢位 OOB + VNC readback 端到端跑通" },
@@ -255,9 +258,12 @@
         }
       },
       "patched_boundary": {
-        "commit": null,
-        "version": null,
-        "note": "此鏈的防禦軸是 host kernel 的 vmscape= 模式（CVE-2025-40300 kernel mitigation），不是 QEMU patch"
+        "commit": "223ba8ee0a3986718c874b66ed24e7f87f6b8124",
+        "commit_short": "223ba8ee0a39",
+        "version": "kernel vmscape-for-linus-20250904",
+        "landed": "2025-09-11",
+        "verified": "本機 AMD Ryzen 7 7800X3D (Zen 4) + Linux 7.3.6-zen1-2-zen：sysfs 回傳 Mitigation: IBPB before exit to userspace（results/patch-diff-verification.md）",
+        "note": "此鏈的防禦軸是 host kernel 的 vmscape= 模式（CVE-2025-40300 kernel mitigation，x86_ibpb_exit_to_user：VMEXIT 後返回 userspace 前發射 conditional IBPB），不是 QEMU patch"
       },
       "host_requirements": {
         "cpu": "AMD Zen（family 0x17/0x19/0x1a）或 kernel doc 列出的 Intel 受影響世代；本機 7800X3D（family 25 = 0x19）已確認受影響",

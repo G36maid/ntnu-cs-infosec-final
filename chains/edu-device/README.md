@@ -9,6 +9,7 @@
 | Vulnerability class | Device-logic OOB DMA（guest 可將 DMA 導向 guest RAM 之外）→ memory-corruption chain |
 | Unpatched → patched 邊界 | **unpatched**：fix `abb4251`（2025-11）之前的主線，或任何含 `--enable-test-devices` 的自建 build（patch 前主線的預設狀態）；**patched**：commit `abb4251926753`（"hw/misc/edu: restrict dma access to dma buffer"，主線 `42f599172ae0` 的 stable cherry-pick）或其 distro backport |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6 周邊、05 §2/§6） |
+| 本機 v11.1.0 實證 | ✅ **已修補**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/misc/edu.c:106–161`，確認 `edu_check_range()` 已回傳 `bool` 並於呼叫端強制守衛 `pci_dma_read()` / `pci_dma_write()` —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `edu` device 存在） |
 | 負責 | G36maid |
 
@@ -42,7 +43,6 @@
 ## Open Questions / Verification Notes
 
 1. **spawn=deny 是否擋住 QEMUTimer callback → `system()` 尾段**（survey 05 unknown #1）？n=10 下量測 blocked/degraded 比例；確認 PoC 是否改走 #4671 的 `execveat` 路徑或 32-bit 截斷繞過。
-2. **釘版**：Xchg writeup 對應的 QEMU commit（現有 README 標「待釘」）→ 對齊 `abb4251` 邊界，unpatched side 選 fix 之前的 tag。
-3. **本機 v11.1.0 原始碼實證（已驗證）**：已直接查核 `env/build/qemu-v11.1.0/src/hw/misc/edu.c:106–161`，確認 `edu_check_range()` 已回傳 `bool` 並於呼叫端強制守衛 `pci_dma_read()` / `pci_dma_write()`（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。 unpatched 對照需另建 pre-`abb4251` build（啟用 `--enable-test-devices`）。
-4. namespaces/SELinux 是擋住 reverse shell 還是只限制它（survey 05 unknown #4）→ 防禦表擴充 sVirt 列時補實驗。
-5. 成功判準：host 端執行 attacker-controlled command（proposal Demo）；每個 run 記錄 QEMU commit / glibc 版本 / 防禦 config / guest image hash / run id（AGENTS.md 實驗紀律）。
+2. **本機 v11.1.0 原始碼實證（已驗證）**：已直接查核 `env/build/qemu-v11.1.0/src/hw/misc/edu.c:106–161`，確認 `edu_check_range()` 已回傳 `bool` 並於呼叫端強制守衛 `pci_dma_read()` / `pci_dma_write()`（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。unpatched 對照需另建 pre-`abb4251` build（啟用 `--enable-test-devices`）。
+3. namespaces/SELinux 是擋住 reverse shell 還是只限制它（survey 05 unknown #4）→ 防禦表擴充 sVirt 列時補實驗。
+4. 成功判準：host 端執行 attacker-controlled command（proposal Demo）；每個 run 記錄 QEMU commit / glibc 版本 / 防禦 config / guest image hash / run id（AGENTS.md 實驗紀律）。

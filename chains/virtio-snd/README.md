@@ -7,8 +7,9 @@
 | Source | OtterSec（Hrvoje Mišetić）— *From virtio-snd 0-day to hypervisor escape*（2026-03-17）：<https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/>；exploit code 公開（target：QEMU commit `ece408818d27` + glibc 2.43） |
 | CVE / advisory | **CVE-2026-3196**（integer overflow / unbounded alloc，PCM_INFO）+ **CVE-2026-3195**（`virtio_snd_pcm_in_cb` OOB write；CVE-2024-7730 incomplete fix 的後續）；前身 **CVE-2024-7730**（同一 callback，fuzzing 發現，GitLab #2427） |
 | Vulnerability class | Integer underflow → under-allocation → uncontrolled heap OOB write（ALSA backend 下 ~4096 bytes）→ heap-exploitation chain |
-| Unpatched → patched 邊界 | **CVE-2024-7730**：patched ≥ QEMU **9.1.0**（commit `98e77e3dd8dd`，2024-07）；**CVE-2026-3195/3196**：2026-03 同週兩個 commits 修復（確切 hash 待查），CVE 紀錄 2026-06-19 發布，affected **8.2.0–10.2.1** |
+| Unpatched → patched 邊界 | **CVE-2024-7730**：patched ≥ QEMU **9.1.0**（commit `98e77e3dd8dd`，2024-07）；**CVE-2026-3195/3196**：2026-03 同週兩個 commits 修復（Manos Pitsidianakis）：`bcb53328aa70023f1405fade4e253e7f77567261` + `7994203bb1b83a6604f3ab00fe9598909bb66164`，CVE 紀錄 2026-06-19 發布，affected **8.2.0–10.2.1** |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6、03 §1/§3、05 §0/§2/§6） |
+| 本機 v11.1.0 實證 | ✅ **已修補**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/audio/virtio-snd.c:1275–1292`，確認雙 commit 的兩道守衛（`max_size <= sizeof(virtio_snd_pcm_status)` 下溢阻斷 + `MIN(to_read, max_size - buffer->size)` 寫入上限）皆已存在 —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `virtio-snd-pci` ok；v11.1.0 屬 patched side） |
 | 負責 | G36maid |
 
@@ -29,7 +30,7 @@
 ## Patch & Version Boundary Analysis
 
 - **CVE-2024-7730**：commit `98e77e3dd8dd` "virtio-snd: add max size bounds check in input cb"（2024-07），隨 **QEMU 9.1.0** 出貨；由 fuzzing 發現（Zheyu Ma，GitLab #2427）。
-- **CVE-2026-3195/3196**：OtterSec 披露同週由 QEMU 修復（2 commits，2026-03）；survey 未載明確切 hash → 待查 QEMU git。CVE 紀錄 2026-06-19 發布，affected 8.2.0–10.2.1。
+- **CVE-2026-3195/3196**：OtterSec 披露同週由 QEMU 修復（2 commits，2026-03，Manos Pitsidianakis）：`bcb53328aa70023f1405fade4e253e7f77567261`（*virtio-snd: fix max_size bounds check in input cb*）+ `7994203bb1b83a6604f3ab00fe9598909bb66164`（*virtio-snd: tighten read amount in in_cb*）；本機 `v11.1.0` `hw/audio/virtio-snd.c:1275–1292` 已實證包含兩道守衛（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。CVE 紀錄 2026-06-19 發布，affected 8.2.0–10.2.1。
 - **Matrix 邊界語意（兩層，不可混淆）**：
   - ≥ 9.1.0 → 擋 7730 類；
   - ≥ 2026-03 fix pair → 才擋 OtterSec chain 本體。
@@ -50,7 +51,6 @@
 ## Open Questions / Verification Notes
 
 1. **glibc 矩陣**（2.27 / 2.32 / 2.35）：端到端斷掉、還是只多一次 leak（survey 05 unknown #2）？n=10 量測成功率退化曲線。
-2. **CVE-2026-3195 的確切 fix commit hash（已查證並於本機實證）**：上游雙 commit（Manos Pitsidianakis，2026-03）為 `bcb53328aa70023f1405fade4e253e7f77567261`（*virtio-snd: fix max_size bounds check in input cb*）與 `7994203bb1b83a6604f3ab00fe9598909bb66164`（*virtio-snd: tighten read amount in in_cb*）。本機 `v11.1.0` `hw/audio/virtio-snd.c:1275–1292` 已實證包含兩道守衛（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。
-3. **audio backend 相依**：~4096-byte OOB 是 ALSA backend 數字 → env/ 需釘 backend；本機若無 ALSA，其他 backend 的 OOB 長度/可行性需先量測。
-4. **9.1.0 build 對 2026 pair 的實測**：以 affected range 推論仍 vulnerable → 用 9.1.0 build 實際驗證，把推論變證據。
-5. **trigger 對齊**：guest kernel/config、virtio queue 參數（現有 README notes）；exploit 為公開程式碼，對齊時只調環境不寫新攻擊碼（repo 紅線）。
+2. **audio backend 相依**：~4096-byte OOB 是 ALSA backend 數字 → env/ 需釘 backend；本機若無 ALSA，其他 backend 的 OOB 長度/可行性需先量測。
+3. **9.1.0 build 對 2026 pair 的實測**：以 affected range 推論仍 vulnerable → 用 9.1.0 build 實際驗證，把推論變證據。
+4. **trigger 對齊**：guest kernel/config、virtio queue 參數（現有 README notes）；exploit 為公開程式碼，對齊時只調環境不寫新攻擊碼（repo 紅線）。

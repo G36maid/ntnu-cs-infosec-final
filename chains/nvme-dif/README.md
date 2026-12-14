@@ -9,6 +9,7 @@
 | Vulnerability class | Heap OOB write（CWE-787）+ OOB read（CWE-125）；跨 namespace DIF/PRACT 幾何錯配 |
 | Unpatched → patched 邊界 | **unpatched**：fix `0b9935a8`（2026-10-21）之前，含 ThreatBook 實測的 v11.1.0-rc3（`3e3ccab1`）；**patched**：commit `0b9935a847175c29ea794bbf42a79230fbf4031b` "hw/nvme: verify source and destination lba size for copy"（Fixes `d522aef88d42`） |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 2、03 §1/§4、05 §6） |
+| 本機 v11.1.0 實證 | ⚠️ **尚未修補（第一手發現）**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/nvme/ctrl.c:3177–3184`，確認 `nvme_copy_corresp_pi_match()` 僅檢查 `ms`/`pif`，**仍缺 `sns->lbaf.ds == dns->lbaf.ds` 檢查**（引入點 `d522aef88d42`；後由 `0b9935a8` 於 2026-10-21 補上，未進 `v11.1.0`）—— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `nvme` + `e1000` device ok） |
 | 負責 | G36maid |
 
@@ -26,10 +27,11 @@
 
 ## Patch & Version Boundary Analysis
 
+- **引入點**：`d522aef88d42`（*hw/nvme: add cross namespace copy support*）。
 - **Fix commit**：`0b9935a847175c29ea794bbf42a79230fbf4031b`（2026-10-21）——copy 的來源/目的 lba size 一致性驗證，直接消滅跨 namespace 幾何錯配的前提。
 - **修補史**：較早的修補嘗試 patchew `20260728-fix-cross-ns-pract-v2`（Klaus Jensen，"fix cross-namespace copy dif buffer overflow"）→ 此 bug 花了兩輪才收斂，顯示初次修補不完整。
 - **無 CVE 的部署語意**：因 `.secure` boundary 排除 NVMe 類，**advisory/追蹤系統不會催促 backport** → distro 10.x/11.x stable 是否收錄 `0b9935a8` 不明，需查 qemu-stable round-ups。「patched」在實務部署中不可假設，邊界完全由 upstream commit 定義。
-- **本機驗證點**：v11.1.0-rc3 vulnerable（ThreatBook 實證）；本機 v11.1.0 是否含 `0b9935a8`（fix 日期 2026-10-21 vs 11.1.0 freeze）必須 `git log` 確認 → 決定 unpatched side 要不要另建 pre-fix build。
+- **本機驗證點（已確認，第一手實證）**：本機 `v11.1.0`（`84f07211`）**不含** `0b9935a8`（fix 日期 2026-10-21）→ `hw/nvme/ctrl.c:3177–3184` 的 `nvme_copy_corresp_pi_match()` 仍僅比對 `ms`/`pif`，缺 `sns->lbaf.ds == dns->lbaf.ds` 檢查，**本機 v11.1.0 對本鏈仍處於未修補狀態**。直接印證「升級至看似最新主線 release（v11.1.0）仍可能對無 CVE 的裝置漏洞保持暴露」→ unpatched side 可直接用本機 v11.1.0 build，不需另建 pre-fix build（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。
 
 ## Defense-Layer Interaction Table
 

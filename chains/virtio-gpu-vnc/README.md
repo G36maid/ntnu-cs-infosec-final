@@ -9,6 +9,7 @@
 | Vulnerability class | 32-bit integer overflow → 512-byte pixman allocation vs ~4 GB 邏輯尺寸 → OOB write（`transfer_to_host_2d`）+ OOB read（`set_scanout` → **VNC readback**） |
 | Unpatched → patched 邊界 | **unpatched**：全部 **10.x**（含 10.0.2 / UTM）— fix **未 backport 到任何 10.x**；**patched**：≥ **QEMU 11.0.0**（2026-04-21），commits `c035d5ea` + `2a886bd` |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 1、03 §1/§4/§5、05 §0） |
+| 本機 v11.1.0 實證 | ✅ **已修補（vs 10.x 全線未修補）**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/display/virtio-gpu.c:230–298`，確認 `calc_image_hostmem()` 已全面提升為 `uint64_t` 並加入 `size > UINT32_MAX` 檔衛（`c035d5ea`），失敗直接 `goto end` 拒絕資源建立 —— 對照 10.x（含 10.0.2）仍是 32-bit `int`/`uint32_t` 乘法靜默溢位、未 backport —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
 | Repro status | `not-started`（本機 v11.1.0 = patched side，可先驗證「擋住」；unpatched side 用 10.0.x） |
 | 負責 | G36maid |
 

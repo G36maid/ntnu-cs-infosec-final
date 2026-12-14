@@ -4,12 +4,13 @@
 
 | 欄位 | 值 |
 | --- | --- |
-| Source | *VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments* — Graf†, Rüegge†, Hajiabadi, Razavi（ETH Zurich COMSEC），IEEE S&P 2026, pp. 1710–1727, DOI 10.1109/sp63933.2026.00046。[PDF](https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf) · [專頁](https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/) · Artifact：Zenodo 10.5281/zenodo.17376077 · code：https://github.com/comsec-group/vmscape |
+| Source | *VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments* — Graf†, Rüegge†, Hajiabadi, Razavi（ETH Zurich COMSEC），IEEE S&P 2026, pp. 1710–1727, DOI 10.1109/sp63933.2026.00046。[PDF](https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf) · [本地 Markdown 歸檔](../../references/vmscape-sp26.md) · [專頁](https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/) · Artifact：Zenodo 10.5281/zenodo.17376077 · code：https://github.com/comsec-group/vmscape · 本地 patch-diff 驗證：[`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
 | CVE / advisory | **CVE-2025-40300**；**無需微碼**（AMD/Intel 兩廠判定軟體緩解即可——與 Inception 需微碼形成對比） |
 | Vulnerability class | **Microarchitectural** — vBTI GU→HU（Spectre-BTI 變體）；非 memory corruption，無 heap exploit |
 | Unpatched → patched 邊界 | **修補責任在 kernel/KVM**：unpatched = 無 vmscape 緩解的 kernel（主線 <6.17 / stable <6.12.47 系，確切 stable 釘版待驗證）；patched = kernel 含 `vmscape-for-linus-20250904`（merge `223ba8ee0a3986718c874b66ed24e7f87f6b8124`）+ cmdline `vmscape=ibpb\|force`（`off`=關閉）。**QEMU 版本完全無關**——「patched QEMU」不擋此鏈 |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/04 全文、05 §0/§1/§6）；機制章節由 SOFIA 統稿進 report |
 | Repro status | `not-started`；硬體：**Zen 4/5 皆受影響**，本機 7800X3D（Zen 4）可重現 ✅（survey 04 §4.2 確認） |
+| 本機 host 實證 | ✅ **Host 已緩解（live 驗證）**：AMD Ryzen 7 7800X3D（Zen 4）+ Linux `7.3.6-zen1-2-zen` 實測 `/sys/devices/system/cpu/vulnerabilities/vmscape` 回傳 `Mitigation: IBPB before exit to userspace`（[論文歸檔](../../references/vmscape-sp26.md) · 詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)） |
 | 負責 | SOFIA（文獻調查/機制章節）+ G36maid（重現） |
 
 ## Subsystem Architecture & Root Cause
