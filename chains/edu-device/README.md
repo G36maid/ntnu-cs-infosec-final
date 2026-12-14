@@ -11,8 +11,9 @@ self-contained，適合作為整條重現管線的 **floor**（保證日內有�
 ## 重現狀態
 
 - **Status**: `not-started`
-- Target: QEMU commit `<待釘版>`（與 writeup 對齊）
+- Target: QEMU commit `<與 writeup 對齊，待釘>`（本機 v11.1.0 build 已驗證 `edu` device ok）
 - 防禦 config: `none`（baseline，先讓鏈在無防禦下跑通）
+- ⚠️ survey 發現 edu 於 2025-11 被默默 hardening（commit `abb4251`）→ 「patched」邊界 = 該 commit；writeup 對應版本釘版時確認
 
 ## Notes
 

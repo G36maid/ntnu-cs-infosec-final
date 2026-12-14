@@ -20,8 +20,9 @@ chains）。
 ## 重現狀態
 
 - **Status**: `not-started`
-- 硬體需求：AMD Zen 5（S&P 2026 paper 的實驗平台）— 待確認組內機器是否可用
-- 防禦 config: retbleed/BTI mitigations 狀態矩陣（待設計）
+- 硬體：**Zen 4/5 皆受影響**；本機 7800X3D (Zen 4) 可重現 ✅（survey §04 確認）
+- 防禦維度＝kernel：`vmscape=off|ibpb|auto|force`（本機 zen kernel 已是 `IBPB before exit to userspace`，可做 on/off 對照）；無 microcode/hardware fix
+- **注意**：「patched QEMU」對 VMSCAPE 無意義 — QEMU patch 不影響此鏈（§05 survey）
 
 ## Notes
 

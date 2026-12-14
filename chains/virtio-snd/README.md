@@ -11,8 +11,9 @@ virtio-snd（virtio 音效裝置）的 heap overflow；OtterSec **公開了 expl
 ## 重現狀態
 
 - **Status**: `not-started`
-- Target: QEMU commit `<待釘版>`
+- Target: QEMU commit `<待釘版>`（本機 v11.1.0 build 已驗證 `virtio-snd-pci` ok）
 - 防禦 config: `none`（baseline）
+- 邊界資訊：virtio-snd 既有 CVE-2024-7730 已在 9.1.0 修復（來自 fuzzing）；OtterSec 0-day 的「patched」邊界待對 writeup 釘版
 
 ## Notes
 
