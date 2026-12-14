@@ -1,0 +1,38 @@
+# Python / uv
+__pycache__/
+*.pyc
+.venv/
+
+# LaTeX build artifacts (tectonic)
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+report/report.pdf
+
+# QEMU / guest build artifacts (regenerable via env/scripts)
+build/
+qemu/
+*.qcow2
+*.img
+*.iso
+*.raw
+
+# Harness raw run logs (only summaries/CSV are committed)
+results/raw/
+harness/out/
+
+# VM / experiment scratch
+shared/
+tmp/
+
+# Editors / OS / agent config
+.DS_Store
+*.swp
+.idea/
+.vscode/
+.pi/
