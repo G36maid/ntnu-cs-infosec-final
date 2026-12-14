@@ -30,6 +30,7 @@
 | 目錄 | 負責人 | 內容 |
 | --- | --- | --- |
 | `harness/` | 10-chan | uv project：boot guest → run PoC → record outcome，重複 n 次 |
+| `analysis/` | 10-chan | uv project：彙整 `results/matrix.csv` + 防禦矩陣熱圖（`aggregate` / `plot`） |
 | `env/` | shiraga | Docker 釘版 QEMU/glibc、防禦 config matrix、實驗腳本 |
 | `chains/<name>/` | G36maid + 各自認領 | 每條 chain 的機制 write-up + 重現筆記 + 重現結果 |
 | `results/` | 共同 | attack × defense matrix（CSV）與摘要 |

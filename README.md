@@ -29,7 +29,11 @@
   Zeabur、Railway、Xen XSA-523、ESXi MAESTRO），校準報告的威脅敘事。
 - 核心論文 9 篇收進 [`references/`](references/README.md)（PDF + anydoc Markdown 並列）。
 - 環境與 harness 就緒：`env/scripts/build_qemu.sh`（釘版 QEMU build + provenance）、
-  `harness/` uv CLI（用法見下）。
+  `harness/` + `analysis/` uv CLI（用法見下）。
+- 本機實測完成：QEMU `v11.1.0` 逐行原始碼修補核對與執行期驗證見
+  [`results/patch-diff-verification.md`](results/patch-diff-verification.md)，
+  Attack-Class × Defense-Layer 熱圖見
+  [`results/figures/defense_matrix.png`](results/figures/defense_matrix.png)。
 - 衍生文件：[防禦邊界工程指南](docs/defense-boundary-guide.md)、
   [口頭問答備戰](docs/oral-qa-prep.md)。
 
@@ -49,17 +53,26 @@
 | MysteryStarfish | 影片 + 視覺化 | 12/20 影片、matrix 視覺化（`video/`） |
 | SOFIA | VMSCAPE 文獻調查 | 「用自己的話介紹論文」— 機制/理論章節（`chains/vmscape/`） |
 
-## Harness 用法
+## 指令用法
+
+測試與防禦稽核在 `harness/`，矩陣彙整與繪圖在 `analysis/`（兩者皆為 uv project）：
 
 ```bash
 cd harness && uv sync
-uv run harness run --chain edu-device --config baseline --runs 10
+uv run harness audit
+uv run harness verify --chain virtio-gpu-vnc --config patched
+uv run pytest -v
+
+cd ../analysis && uv sync
+uv run analysis aggregate
+uv run analysis plot
+uv run pytest -v
 ```
 
-每 run 記錄 `chain / config / qemu_commit / glibc / guest_image_hash / outcome`，
-原始 log 進 `results/raw/`（gitignored）、匯總進 `results/matrix.csv`。
 防禦 config 定義與 unpatched/patched build ref 見 `env/configs/defenses.json`；
 逐 cell 執行走 `env/scripts/run_matrix.sh`。
+稽核與驗證紀錄寫入 `results/raw/`（gitignored），由 `analysis aggregate`
+匯總為 `results/matrix.csv`、由 `analysis plot` 繪出 `results/figures/defense_matrix.{png,pdf}`。
 
 ## Timeline
 
@@ -78,8 +91,9 @@ docs/research/   文獻調查筆記（00 總覽 + 01–06 分線，source-pinned
 chains/          每條攻擊鏈一個目錄：機制 write-up + patch 邊界 + 重現紀錄
 references/      9 篇核心論文（PDF + anydoc Markdown）+ 引用清單
 env/             Docker 釘版建置、防禦 config matrix、實驗腳本
-harness/         自動化測試 harness（uv project）
-results/         實驗數據：attack × defense matrix（matrix.csv）
+harness/         防禦稽核與組態驗證框架（uv project：audit / verify / pytest）
+analysis/        矩陣彙整與視覺化套件（uv project：aggregate / plot / pytest）
+results/         實驗數據：attack × defense matrix（matrix.csv）+ 修補核對 + 圖表
 report/          LaTeX 報告（tectonic + xeCJK）
 video/           影片腳本、分鏡、素材
 ```
