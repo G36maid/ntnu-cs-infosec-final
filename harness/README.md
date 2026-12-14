@@ -1,31 +1,23 @@
-# harness/ — 自動化重現 harness（10-chan）
+# harness/ — 測試與防禦稽核框架（`uv` project）
 
-每條 chain × 每個防禦 config 跑 n 次（預設 n=10），記錄 outcome：
+專注於主機／QEMU 防禦稽核、組態驗證與實驗紀錄（結果彙整與圖表繪製已獨立拆至 [`../analysis/`](../analysis/README.md)）。
 
-- `escaped` — PoC 在 host 達成預期效果（如 RCE 指標）
-- `blocked` — PoC 執行但被防禦攔下
-- `crashed` — QEMU/guest 崩潰（仍記為一次觀察，不算 blocked）
-- `error` — 環境問題，不計入統計
-
-## 用法（對接 `env/scripts/run_matrix.sh`）
+## 指令
 
 ```bash
 cd harness
 uv sync
-uv run harness run --chain edu-device --config baseline --runs 10
+uv run harness audit
+uv run harness verify --chain virtio-gpu-vnc --config patched
+uv run pytest -v
 ```
 
-輸出：`results/raw/<chain>-<config>-<timestamp>.jsonl`（原始 run log，gitignored）
-+ 匯總進 `results/matrix.csv`。
+## 模組職責
 
-## 每 run 記錄欄位
-
-`run_id, chain, config, qemu_ref, qemu_commit, glibc, guest_image_hash,
-started_at, duration_s, outcome, evidence_path`
-
-## 狀態
-
-- [x] scaffold（cli/runner 骨架）
-- [ ] boot guest（依 chain 接 qemu-system 指令）
-- [ ] PoC 執行與 outcome 判定（逐 chain 插件）
-- [ ] 匯總 → matrix.csv
+| 檔案 | 職責 |
+| --- | --- |
+| `src/harness/config.py` | 5 條 chain、7 軸防禦與修補邊界結構定義 |
+| `src/harness/audit.py` | 探測主機 KVM / glibc / sysfs `vmscape` 與 QEMU 二進位（版本、`libseccomp`、執行期 `Seccomp: 2` + `NoNewPrivs: 1`、裝置支援） |
+| `src/harness/runner.py` | 非破壞性防禦組態驗證與 JSONL provenance 紀錄（寫入 `results/raw/`） |
+| `src/harness/cli.py` | `audit` / `verify` / `run` 子指令入口 |
+| `tests/test_harness.py` | 單元與本機實測驗證（`uv run pytest`） |

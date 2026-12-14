@@ -1,0 +1,27 @@
+[project]
+name = "analysis"
+version = "0.1.0"
+description = "Defense matrix aggregation and visualization tools"
+requires-python = ">=3.12"
+dependencies = [
+    "harness",
+    "matplotlib>=3.11.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+analysis = "analysis.cli:main"
+
+[tool.uv.sources]
+harness = { path = "../harness", editable = true }
+
+[build-system]
+requires = ["uv_build>=0.9,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
