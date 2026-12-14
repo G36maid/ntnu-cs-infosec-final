@@ -36,3 +36,6 @@ tmp/
 .idea/
 .vscode/
 .pi/
+
+# regenerated host fingerprint (run setup_host.sh to refresh)
+env/host-info.txt
