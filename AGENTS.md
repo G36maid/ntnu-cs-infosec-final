@@ -11,6 +11,12 @@
   不可移除或改成 pdflatex/xelatex。
 - **PDF → Markdown 轉換**使用 `@firecrawl/anydoc` skill，不寫 ad-hoc 腳本。
 
+## 程式碼與文件紀律
+
+- **可重用優先**：重複邏輯一律抽成可重用模組或函式（`harness/`、`env/scripts/`），不寫散落的一次性腳本。
+- **程式碼零註解**：程式原始碼（Python、Shell 等）不留註解或冗餘 docstring，以清楚命名與結構自明。
+- **文件／報告／筆記分離**：操作與架構文件放 `README.md` / `docs/`、分析與研究筆記放 `chains/` / `docs/research/`、正式報告只放 `report/`，不混雜。
+
 ## Repo 慣例
 
 - Commit 風格：conventional commits（`feat:` / `docs:` / `chore:` / `fix:`），
