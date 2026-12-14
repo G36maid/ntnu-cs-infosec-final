@@ -1,8 +1,9 @@
 # Reference Papers
 
-核心公開學術論文原檔（PDF）與透過 `anydoc` 轉換的 Markdown 版本，供報告引用與交叉查證。
+Original PDFs of the core public academic papers and their `anydoc`-converted
+Markdown versions, for citation and cross-verification in the report.
 
-| 檔案 | 論文 | 會議 / 年份 | 來源 |
+| File | Paper | Venue / Year | Source |
 | --- | --- | --- | --- |
 | [vmscape-sp26.pdf](vmscape-sp26.pdf) / [vmscape-sp26.md](vmscape-sp26.md) | VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments | IEEE S&P 2026 | https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf |
 | [breaking-isolation-ndss26.pdf](breaking-isolation-ndss26.pdf) / [breaking-isolation-ndss26.md](breaking-isolation-ndss26.md) | Breaking Isolation: A New Perspective on Hypervisor Exploitation via Cross-Domain Attacks | NDSS 2026 | https://arxiv.org/pdf/2512.04260 |

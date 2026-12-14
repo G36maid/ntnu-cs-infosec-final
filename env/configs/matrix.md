@@ -1,9 +1,10 @@
-# 防禦 config matrix — 執行狀態
+# Defense config matrix — execution status
 
-機器可讀的正式定義（QEMU flags、kernel cmdline、patched 邊界、適用性與
-n/a 原因）在 [`defenses.json`](defenses.json)；此檔只記錄每個 cell 的
-**執行狀態**。結果數據進 `results/matrix.csv`
-（`escaped / blocked / crashed`，n=10；taxonomy 見 `harness/README.md`）。
+The machine-readable canonical definition (QEMU flags, kernel cmdline, patch
+boundaries, applicability and n/a reasons) lives in
+[`defenses.json`](defenses.json); this file records only the **execution
+status** of each cell. Result data goes to `results/matrix.csv`
+(`escaped / blocked / crashed`, n=10; taxonomy in `harness/README.md`).
 
 ## Chain × QEMU/glibc defenses
 
@@ -13,37 +14,52 @@ n/a 原因）在 [`defenses.json`](defenses.json)；此檔只記錄每個 cell �
 | virtio-snd | ☐ | ☐ | ☐ | n/a | ☐ | ☐ |
 | nvme-dif | ☐ | ☐ | ☐ | n/a | ☐ | ☐ |
 | virtio-gpu-vnc | ☐ | ☐ | ☐ | ☐ | n/a | ☐ |
-| vmscape | ☐（host kernel 現況） | n/a | n/a | n/a | n/a | ☐（版本無關對照） |
+| vmscape | ☐ (current host kernel state) | n/a | n/a | n/a | n/a | ☐ (version-irrelevant control) |
 
-## VMSCAPE kernel mitigation 軸（僅 vmscape 鏈）
+## VMSCAPE kernel mitigation axis (vmscape chain only)
 
 | Chain \ Kernel mode | vmscape-off | vmscape-ibpb | vmscape-force |
 | --- | --- | --- | --- |
-| vmscape | ☐（攻擊應成功） | ☐（攻擊應被擋） | ☐ |
+| vmscape | ☐ (attack should succeed) | ☐ (attack should be blocked) | ☐ |
 
-Kernel mode 以 cmdline `vmscape=off|ibpb|force` 切換（early_param，
-**需重開機**；sysfs `/sys/devices/system/cpu/vulnerabilities/vmscape`
-唯讀）。跑 cell 前先用 `scripts/audit_defenses.sh` 確認 sysfs 狀態與
-config 一致。
+Kernel mode is switched via the cmdline `vmscape=off|ibpb|force`
+(early_param, **requires a reboot**; sysfs
+`/sys/devices/system/cpu/vulnerabilities/vmscape` is read-only). Before
+running a cell, use `scripts/audit_defenses.sh` to confirm the sysfs state
+matches the config.
 
-## n/a 原則
+## n/a rationale
 
-- `vnc-off` 只對 virtio-gpu-vnc 鏈有意義（唯一以 VNC 為泄漏通道的鏈）。
-- `sandbox` / `seccomp-strict` 對 vmscape 鏈 n/a：seccomp 只縮 host kernel
-  syscall 面，對 microarchitectural 泄漏完全無效（survey §0、QEMU security doc）。
-- `glibc-pinned` 對 virtio-gpu-vnc 鏈 n/a：整數溢位 OOB 非 allocator-metadata
-  依賴；對 vmscape 鏈 n/a：heap 佈局與 branch predictor 泄漏無關。
-- vmscape 的 `patched` cell 是**版本無關對照**：patched QEMU + 同 guest 仍
-  泄漏 → 證 QEMU patch ≠ µarch defense（survey open question 3）。
-- 其餘 chain 的 patched 邊界見 `defenses.json` 的
-  `chains[].qemu_builds.patched` 與 `patched_boundary`（並見 `results/patch-diff-verification.md` 本機原始碼逐行核對）：
-  edu-device = commit `abb4251`（v11.1.0 實證已含）、virtio-snd = 雙邊界（9.1.0 `98e77e3dd8dd` 不完整；CVE-2026-3195 完整修補 `bcb53328aa70`+`7994203bb1b8`，v11.1.0 實證已含）、nvme-dif = commit `0b9935a8`（2026-10-21，**v11.1.0 實證尚未包含**）、virtio-gpu-vnc = 11.0.0（`c035d5ea`，v11.1.0 實證已含，10.x 未 backport）。
+- `vnc-off` is meaningful only for the virtio-gpu-vnc chain (the only chain
+  using VNC as the leak channel).
+- `sandbox` / `seccomp-strict` are n/a for the vmscape chain: seccomp only
+  shrinks the host kernel syscall surface and is completely ineffective
+  against microarchitectural leaks (survey §0, QEMU security doc).
+- `glibc-pinned` is n/a for the virtio-gpu-vnc chain: the integer-overflow
+  OOB is not allocator-metadata dependent; n/a for the vmscape chain: heap
+  layout is unrelated to branch-predictor leaks.
+- The `patched` cell for vmscape is a **version-irrelevant control**: patched
+  QEMU + the same guest still leaks → proves QEMU patch ≠ µarch defense
+  (survey open question 3).
+- The patched boundaries for the other chains are in
+  `chains[].qemu_builds.patched` and `patched_boundary` in `defenses.json`
+  (see also `results/patch-diff-verification.md` for the line-by-line local
+  source verification):
+  edu-device = commit `abb4251` (verified present in v11.1.0); virtio-snd =
+  dual boundary (9.1.0 `98e77e3dd8dd` incomplete; the complete CVE-2026-3195
+  fix `bcb53328aa70`+`7994203bb1b8`, verified present in v11.1.0); nvme-dif =
+  commit `0b9935a8` (2026-10-21, **verified absent from v11.1.0**);
+  virtio-gpu-vnc = 11.0.0 (`c035d5ea`, verified present in v11.1.0, not
+  backported to 10.x).
 
-## 圖例
+## Legend
 
-- ☐ 未跑 · ⏳ 跑中 · ✅ 已記錄（結果在 results/matrix.csv）· n/a 不適用
-- baseline / sandbox / seccomp-strict / vnc-off / glibc-pinned / patched /
-  vmscape-off|ibpb|force 的定義見 `defenses.json` 的 `defenses` 物件
-- unpatched build ref：edu-device 與 virtio-snd 待對 writeup 釘版
-  （`defenses.json` 內 `ref: null`）；nvme-dif = `v11.1.0`（本機原始碼實證
-  release 亦未含 fix `0b9935a8`）；virtio-gpu-vnc = `v10.2.0`
+- ☐ not run | ⏳ running | ✅ recorded (results in results/matrix.csv) |
+  n/a not applicable
+- Definitions of baseline / sandbox / seccomp-strict / vnc-off / glibc-pinned
+  / patched / vmscape-off|ibpb|force are in the `defenses` object of
+  `defenses.json`
+- Unpatched build refs: edu-device and virtio-snd pending pinning against
+  their writeups (`ref: null` in `defenses.json`); nvme-dif = `v11.1.0`
+  (the local source verification confirms the release also lacks fix
+  `0b9935a8`); virtio-gpu-vnc = `v10.2.0`

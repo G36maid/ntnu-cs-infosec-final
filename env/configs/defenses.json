@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "updated": "2026-12-15",
-  "description": "防禦 config matrix 的機器可讀定義：defense 的 QEMU CLI flags / kernel cmdline / glibc 軸、每條 chain 的 unpatched-patched build 邊界，以及 chain × defense 的適用性。cell 執行狀態記錄在 configs/matrix.md，結果進 results/matrix.csv。",
+  "description": "Machine-readable definition of the defense config matrix: the QEMU CLI flags / kernel cmdline / glibc axis of each defense, the unpatched-patched build boundary of every chain, and chain × defense applicability. Cell execution status is recorded in configs/matrix.md; results go to results/matrix.csv.",
   "sources": [
     "docs/research/05-defenses-hardening.md",
     "https://www.qemu.org/docs/master/system/security.html",
@@ -20,56 +20,56 @@
       "kind": "qemu-cli",
       "qemu_flags": [],
       "qemu_build": "chain-unpatched",
-      "description": "無防禦：unpatched QEMU、無 sandbox；（virtio-gpu-vnc 鏈）VNC listener 開啟",
+      "description": "No defense: unpatched QEMU, no sandbox; (virtio-gpu-vnc chain) VNC listener enabled",
       "covers": []
     },
     "sandbox": {
       "kind": "qemu-cli",
       "qemu_flags": ["-sandbox", "on"],
       "qemu_build": "chain-unpatched",
-      "description": "QEMU -sandbox on：libseccomp 預設 blacklist（QEMU 2.11+ modular denylist）",
+      "description": "QEMU -sandbox on: libseccomp default blacklist (QEMU 2.11+ modular denylist)",
       "covers": ["host-kernel-syscall-surface"],
-      "limitation": "只縮 host kernel 攻擊面；不擋 QEMU process 內記憶體破壞，不擋 microarchitectural 泄漏（QEMU security doc）"
+      "limitation": "Only shrinks the host kernel attack surface; does not stop memory corruption inside the QEMU process, nor microarchitectural leaks (QEMU security doc)"
     },
     "seccomp-strict": {
       "kind": "qemu-cli",
       "qemu_flags": ["-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"],
       "qemu_build": "chain-unpatched",
-      "description": "全開 seccomp 子選項：obsolete / elevateprivileges / spawn / resourcecontrol 全 deny",
+      "description": "All seccomp sub-options enabled: obsolete / elevateprivileges / spawn / resourcecontrol all deny",
       "covers": ["host-kernel-syscall-surface", "post-escape-exec"],
-      "limitation": "spawn=deny 有 execveat/setns/unshare arg0 繞過（QEMU issue #4671）；不擋記憶體破壞與 µarch 泄漏"
+      "limitation": "spawn=deny has an execveat/setns/unshare arg0 bypass (QEMU issue #4671); does not stop memory corruption or µarch leaks"
     },
     "vnc-off": {
       "kind": "qemu-cli",
       "qemu_flags": ["-vnc", "none"],
       "qemu_build": "chain-unpatched",
-      "delta": "取代 chain base 的 -vnc listener",
-      "description": "停用 VNC server（移除 VNC readback 通道的攻擊面消除型防禦）",
+      "delta": "Replaces the chain base's -vnc listener",
+      "description": "Disable the VNC server (attack-surface-elimination defense removing the VNC readback channel)",
       "covers": ["attack-surface-elimination"]
     },
     "glibc-pinned": {
       "kind": "host-glibc",
       "qemu_flags": [],
       "qemu_build": "chain-unpatched",
-      "description": "glibc 版本軸：QEMU 執行環境的 glibc 釘版（heap exploitation 難度軸）",
+      "description": "glibc version axis: pinned glibc for the QEMU runtime environment (heap exploitation difficulty axis)",
       "implementation": {
-        "host": "rootfs build 直接連 host glibc（本機 Arch 2.44）",
-        "pinned": "docker/qemu.Dockerfile runtime stage（ubuntu:24.04, glibc 2.39）內執行 rootfs binary"
+        "host": "rootfs build links directly against the host glibc (local Arch 2.44)",
+        "pinned": "rootfs binary executed inside the docker/qemu.Dockerfile runtime stage (ubuntu:24.04, glibc 2.39)"
       },
       "axis": {
-        "2.26": "tcache 引入（無檢查）— 最易利用時代",
-        "2.29": "tcache key double-free tripwire + unsorted bin 一致性檢查",
-        "2.32": "safe-linking（PROTECT_PTR）+ 16-byte alignment check",
-        "2.34": "__malloc_hook/__free_hook 移除 + per-process random tcache_key"
+        "2.26": "tcache introduced (no checks) — the easiest-to-exploit era",
+        "2.29": "tcache key double-free tripwire + unsorted bin consistency check",
+        "2.32": "safe-linking (PROTECT_PTR) + 16-byte alignment check",
+        "2.34": "__malloc_hook/__free_hook removal + per-process random tcache_key"
       },
       "covers": ["heap-exploitation"],
-      "limitation": "原則上不阻止利用（多一步 heap leak 即恢復可利用性），只提高門檻"
+      "limitation": "In principle does not prevent exploitation (one extra heap leak restores exploitability); it only raises the bar"
     },
     "patched": {
       "kind": "qemu-build",
       "qemu_flags": [],
       "qemu_build": "chain-patched",
-      "description": "各 chain 對應 upstream 修復後的 QEMU build；邊界見 chains[].patched_boundary 與 chains[].qemu_builds.patched",
+      "description": "Per-chain QEMU build corresponding to the upstream fix; boundaries in chains[].patched_boundary and chains[].qemu_builds.patched",
       "covers": ["per-bug-fix"]
     },
     "vmscape-off": {
@@ -77,17 +77,17 @@
       "kernel_cmdline": "vmscape=off",
       "expected_sysfs_state": "Vulnerable",
       "requires_reboot": true,
-      "description": "停用 VMSCAPE mitigation（CVE-2025-40300 的攻擊對照組）",
+      "description": "Disable the VMSCAPE mitigation (attack control group for CVE-2025-40300)",
       "covers": ["microarch-bti-leak"],
-      "limitation": "僅對 vmscape 鏈有意義"
+      "limitation": "Meaningful only for the vmscape chain"
     },
     "vmscape-ibpb": {
       "kind": "host-kernel",
       "kernel_cmdline": "vmscape=ibpb",
       "expected_sysfs_state": ["Mitigation: IBPB before exit to userspace", "Mitigation: IBPB on VMEXIT"],
       "requires_reboot": true,
-      "description": "conditional IBPB before exit to userspace（kernel 預設；RETBLEED/SRSO 已使用 IBPB-on-VMEXIT 的主機呈現後者狀態）",
-      "smt_note": "SMT 開啟時需 STIBP 才有完整防護（kernel 會警告）",
+      "description": "Conditional IBPB before exit to userspace (kernel default; hosts already using IBPB-on-VMEXIT for RETBLEED/SRSO present the latter state)",
+      "smt_note": "With SMT enabled, STIBP is required for full protection (the kernel warns)",
       "covers": ["microarch-bti-leak"]
     },
     "vmscape-force": {
@@ -95,24 +95,24 @@
       "kernel_cmdline": "vmscape=force",
       "expected_sysfs_state": ["Mitigation: IBPB before exit to userspace", "Mitigation: IBPB on VMEXIT"],
       "requires_reboot": true,
-      "description": "在不受影響 CPU 上強制啟用偵測與 mitigation；受影響的 Zen 4/5 主機上等同 vmscape-ibpb",
+      "description": "Force-enable detection and mitigation on unaffected CPUs; equivalent to vmscape-ibpb on affected Zen 4/5 hosts",
       "covers": ["microarch-bti-leak"]
     }
   },
   "chains": {
     "edu-device": {
       "attack_class": "memory-corruption-oob-dma",
-      "source": "https://xchglabs.com/blog/escaping-qemu.html（Xchg Labs, 2026）",
+      "source": "https://xchglabs.com/blog/escaping-qemu.html (Xchg Labs, 2026)",
       "owner": "G36maid",
       "qemu_device_flags": [["-device", "edu"]],
       "qemu_builds": {
         "unpatched": {
           "ref": null,
-          "note": "對齊 xchglabs writeup 使用的版本後釘版（chains/edu-device/README.md）"
+          "note": "Pin after aligning with the version used in the xchglabs writeup (chains/edu-device/README.md)"
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "v11.1.0 已包含 2025-11 的 edu hardening（abb4251）；本機原始碼實證 hw/misc/edu.c:106-161"
+          "note": "v11.1.0 already contains the 2025-11 edu hardening (abb4251); verified against local sources at hw/misc/edu.c:106-161"
         }
       },
       "patched_boundary": {
@@ -121,34 +121,34 @@
         "upstream_commit": "42f599172ae0",
         "version": "v11.1.0",
         "landed": "2025-11",
-        "verified": "本機 QEMU v11.1.0（84f07211）hw/misc/edu.c:106-161 已含 edu_check_range() 強制守衛（results/patch-diff-verification.md）",
-        "note": "hw/misc/edu: restrict dma access to dma buffer（42f599172ae0 的 stable cherry-pick；GitLab issue #3852）。edu 為 CONFIG_TEST_DEVICES 測試裝置，distro build 不內建 — self-built QEMU 的 unpatched 是預設"
+        "verified": "Local QEMU v11.1.0 (84f07211) hw/misc/edu.c:106-161 already contains the mandatory edu_check_range() guard (results/patch-diff-verification.md)",
+        "note": "hw/misc/edu: restrict dma access to dma buffer (stable cherry-pick of 42f599172ae0; GitLab issue #3852). edu is a CONFIG_TEST_DEVICES test device and is not built in distro builds — an unpatched self-built QEMU is the default"
       },
       "matrix": {
-        "baseline": { "applicable": true, "goal": "無防禦下 OOB DMA → host RCE 端到端跑通（floor 鏈）" },
-        "sandbox": { "applicable": true, "goal": "spawn=deny 是否擋下 timer-callback → system()/exec 階段（survey open question 1；QEMU #4671 execveat 繞過待實證）" },
-        "seccomp-strict": { "applicable": true, "goal": "全開 seccomp profile 對 post-escape exec 的阻擋範圍與 runtime overhead" },
-        "vnc-off": { "applicable": false, "reason": "edu 鏈無 VNC 攻擊面" },
-        "glibc-pinned": { "applicable": true, "goal": "survey 預期 OOB DMA 不經 allocator metadata → glibc hardening 不擋；cell 實證" },
-        "patched": { "applicable": true, "goal": "≥ abb4251 的 build 應擋住 OOB DMA" },
-        "vmscape-off": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-force": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" }
+        "baseline": { "applicable": true, "goal": "End-to-end OOB DMA → host RCE without defenses (floor chain)" },
+        "sandbox": { "applicable": true, "goal": "Whether spawn=deny stops the timer-callback → system()/exec stage (survey open question 1; QEMU #4671 execveat bypass to be verified)" },
+        "seccomp-strict": { "applicable": true, "goal": "Blocking scope and runtime overhead of the fully-enabled seccomp profile against post-escape exec" },
+        "vnc-off": { "applicable": false, "reason": "The edu chain has no VNC attack surface" },
+        "glibc-pinned": { "applicable": true, "goal": "Survey predicts OOB DMA does not touch allocator metadata → glibc hardening does not block; cell to verify empirically" },
+        "patched": { "applicable": true, "goal": "Builds ≥ abb4251 should block the OOB DMA" },
+        "vmscape-off": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-force": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" }
       }
     },
     "virtio-snd": {
       "attack_class": "heap-overflow-virtio",
-      "source": "https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/（OtterSec, 2026，含公開 exploit code）",
+      "source": "https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/ (OtterSec, 2026, with public exploit code)",
       "owner": "G36maid",
       "qemu_device_flags": [["-device", "virtio-snd-pci"]],
       "qemu_builds": {
         "unpatched": {
           "ref": null,
-          "note": "對齊 OtterSec writeup 的 trigger 條件（guest kernel/config、virtio queue 參數）後釘版；注意 CVE-2024-7730 已於 9.1.0 修復，但該 CVE 非本鏈主體"
+          "note": "Pin after aligning with the OtterSec writeup's trigger conditions (guest kernel/config, virtio queue parameters); note CVE-2024-7730 was fixed in 9.1.0, but that CVE is not the core of this chain"
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "本機 v11.1.0（hw/audio/virtio-snd.c:1275-1292）已實證包含 2026-03 雙修補 commit（bcb53328aa70 + 7994203bb1b8）"
+          "note": "Local v11.1.0 (hw/audio/virtio-snd.c:1275-1292) verified to contain the 2026-03 dual fix commits (bcb53328aa70 + 7994203bb1b8)"
         }
       },
       "patched_boundary": {
@@ -156,33 +156,33 @@
         "commit_short": "bcb53328aa70+7994203bb1b8",
         "version": "v11.1.0",
         "landed": "2026-03",
-        "note": "雙邊界：9.1.0（98e77e3dd8dd）對 CVE-2024-7730 修補不完整；OtterSec 2026-03 鏈（CVE-2026-3195，影響 8.2.0-10.2.1）由 bcb53328aa70 + 7994203bb1b8 完整修補，本機 v11.1.0 已實證包含"
+        "note": "Dual boundary: 9.1.0 (98e77e3dd8dd) incompletely fixed CVE-2024-7730; the OtterSec 2026-03 chain (CVE-2026-3195, affecting 8.2.0-10.2.1) is fully fixed by bcb53328aa70 + 7994203bb1b8, verified present in local v11.1.0"
       },
       "matrix": {
-        "baseline": { "applicable": true, "goal": "無防禦下 heap overflow → host RCE 端到端跑通" },
-        "sandbox": { "applicable": true, "goal": "spawn=deny 對 exploit 最終 exec 階段的影響" },
-        "seccomp-strict": { "applicable": true, "goal": "全開 seccomp profile 是否擋 post-escape exec" },
-        "vnc-off": { "applicable": false, "reason": "virtio-snd 鏈無 VNC 攻擊面" },
-        "glibc-pinned": { "applicable": true, "goal": "glibc ≥2.32 safe-linking / 2.34 hook 移除是否斷鏈，或只多一步 heap leak（survey open question 2）" },
-        "patched": { "applicable": true, "goal": "修復邊界釘版後驗證擋住 heap overflow" },
-        "vmscape-off": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-force": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" }
+        "baseline": { "applicable": true, "goal": "End-to-end heap overflow → host RCE without defenses" },
+        "sandbox": { "applicable": true, "goal": "Effect of spawn=deny on the exploit's final exec stage" },
+        "seccomp-strict": { "applicable": true, "goal": "Whether the fully-enabled seccomp profile blocks post-escape exec" },
+        "vnc-off": { "applicable": false, "reason": "The virtio-snd chain has no VNC attack surface" },
+        "glibc-pinned": { "applicable": true, "goal": "Whether glibc ≥2.32 safe-linking / 2.34 hook removal breaks the chain, or only costs one extra heap leak (survey open question 2)" },
+        "patched": { "applicable": true, "goal": "Verify the pinned fix boundary blocks the heap overflow" },
+        "vmscape-off": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-force": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" }
       }
     },
     "nvme-dif": {
       "attack_class": "memory-corruption-nvme-dif",
-      "source": "QEMU GitLab issue #4173（Feng Xue & XGPT/ThreatBook, 2026-08-11；姊妹篇 Icarus FORMAT-NVM TOCTOU）",
+      "source": "QEMU GitLab issue #4173 (Feng Xue & XGPT/ThreatBook, 2026-08-11; companion piece: Icarus FORMAT-NVM TOCTOU)",
       "owner": "G36maid",
       "qemu_device_flags": [["-device", "nvme"]],
       "qemu_builds": {
         "unpatched": {
           "ref": "v11.1.0",
-          "note": "本機 v11.1.0（hw/nvme/ctrl.c:3177-3184）經原始碼實查仍未含 0b9935a8（nvme_copy_corresp_pi_match 未檢查 sns->lbaf.ds == dns->lbaf.ds）；原引入點為 d522aef88d42"
+          "note": "Local v11.1.0 (hw/nvme/ctrl.c:3177-3184) verified by source inspection to still lack 0b9935a8 (nvme_copy_corresp_pi_match does not check sns->lbaf.ds == dns->lbaf.ds); original introduction point d522aef88d42"
         },
         "patched": {
           "ref": null,
-          "note": "需建置 >= 0b9935a847175c29ea794bbf42a79230fbf4031b（2026-10-21，晚於 v11.1.0 tag）"
+          "note": "Requires building ≥ 0b9935a847175c29ea794bbf42a79230fbf4031b (2026-10-21, later than the v11.1.0 tag)"
         }
       },
       "patched_boundary": {
@@ -190,35 +190,35 @@
         "commit_short": "0b9935a8",
         "version": "> v11.1.0 (post-2026-10-21)",
         "landed": "2026-10-21",
-        "note": "hw/nvme: verify source and destination lba size for copy（Fixes d522aef88d42，無 CVE）；本機 v11.1.0 實證尚未包含"
+        "note": "hw/nvme: verify source and destination lba size for copy (Fixes d522aef88d42, no CVE); local v11.1.0 verified to not yet contain it"
       },
       "matrix": {
-        "baseline": { "applicable": true, "goal": "無防禦下跨 namespace DIF/PRACT corruption 端到端跑通" },
-        "sandbox": { "applicable": true, "goal": "spawn=deny 對 post-escape 階段的影響" },
-        "seccomp-strict": { "applicable": true, "goal": "全開 seccomp profile 是否擋 post-escape exec" },
-        "vnc-off": { "applicable": false, "reason": "nvme-dif 鏈無 VNC 攻擊面" },
-        "glibc-pinned": { "applicable": true, "goal": "glibc hardening 對 corruption primitive 的實際影響" },
-        "patched": { "applicable": true, "goal": "≥ 0b9935a8 的 build 應擋住跨 namespace corruption" },
-        "vmscape-off": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-force": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" }
+        "baseline": { "applicable": true, "goal": "End-to-end cross-namespace DIF/PRACT corruption without defenses" },
+        "sandbox": { "applicable": true, "goal": "Effect of spawn=deny on the post-escape stage" },
+        "seccomp-strict": { "applicable": true, "goal": "Whether the fully-enabled seccomp profile blocks post-escape exec" },
+        "vnc-off": { "applicable": false, "reason": "The nvme-dif chain has no VNC attack surface" },
+        "glibc-pinned": { "applicable": true, "goal": "Actual effect of glibc hardening on the corruption primitive" },
+        "patched": { "applicable": true, "goal": "Builds ≥ 0b9935a8 should block the cross-namespace corruption" },
+        "vmscape-off": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-force": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" }
       }
     },
     "virtio-gpu-vnc": {
       "attack_class": "integer-overflow-oob-vnc-leak",
-      "source": "https://calif.io/research/qemu（Calif, 2026-04-28；ZDI-CAN-27578；公開 exploit：github.com/califio/publications MADBugs/qemu/exploit.c）",
+      "source": "https://calif.io/research/qemu (Calif, 2026-04-28; ZDI-CAN-27578; public exploit: github.com/califio/publications MADBugs/qemu/exploit.c)",
       "owner": "G36maid",
       "qemu_device_flags": [["-device", "virtio-gpu-pci"]],
       "qemu_display_flags": ["-vnc", "127.0.0.1:0"],
-      "display_note": "baseline 必須開 VNC listener：guest 經 slirp 連 10.0.2.2:5900 → host 127.0.0.1:5900 讀回 host heap；實際 working invocation 以 chains/virtio-gpu-vnc/README.md 重現筆記為準（headless 需 host Xvfb）",
+      "display_note": "The baseline must have the VNC listener enabled: the guest connects via slirp to 10.0.2.2:5900 → host 127.0.0.1:5900 to read back host heap; the actual working invocation follows the reproduction notes in chains/virtio-gpu-vnc/README.md (headless requires host Xvfb)",
       "qemu_builds": {
         "unpatched": {
           "ref": "v10.2.0",
-          "note": "修復 c035d5ea 進在 11.0.0 且未 backport → 任一 ≤10.x 皆 unpatched；取 v10.2.0（與 docker/qemu.Dockerfile 預設一致）"
+          "note": "Fix c035d5ea landed in 11.0.0 with no backport → any ≤10.x is unpatched; chose v10.2.0 (matching the docker/qemu.Dockerfile default)"
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "≥ 11.0.0 即 patched；本機 v11.1.0 原始碼實證 hw/display/virtio-gpu.c:230-298 已含 64-bit 重寫與 size > UINT32_MAX 拒絕路徑"
+          "note": "≥ 11.0.0 is patched; local v11.1.0 source verified at hw/display/virtio-gpu.c:230-298 to contain the 64-bit rewrite and the size > UINT32_MAX rejection path"
         }
       },
       "patched_boundary": {
@@ -226,35 +226,35 @@
         "commit_short": "c035d5ea + 2a886bd",
         "version": ">= 11.0.0",
         "landed": "2026-04-21",
-        "verified": "本機 QEMU v11.1.0（84f07211）hw/display/virtio-gpu.c:230-298 已含 calc_image_hostmem() 64-bit 乘法 + uint32 上限檢查（results/patch-diff-verification.md）",
-        "note": "calc_image_hostmem() 整數溢位修復（CVE-2026-3886 / ZDI-CAN-27578）；c035d5ea + 2a886bd 進在 11.0.0，未 backport 到 10.x stable → 最乾淨的 10.x (unpatched) vs 11.0.0+ (patched) 分界"
+        "verified": "Local QEMU v11.1.0 (84f07211) hw/display/virtio-gpu.c:230-298 already contains calc_image_hostmem() 64-bit multiplication + uint32 upper-bound check (results/patch-diff-verification.md)",
+        "note": "calc_image_hostmem() integer-overflow fix (CVE-2026-3886 / ZDI-CAN-27578); c035d5ea + 2a886bd landed in 11.0.0 with no backport to the 10.x stable line → the cleanest 10.x (unpatched) vs 11.0.0+ (patched) divide"
       },
       "matrix": {
-        "baseline": { "applicable": true, "goal": "≤10.x build + VNC listener → 整數溢位 OOB + VNC readback 端到端跑通" },
-        "sandbox": { "applicable": true, "goal": "spawn=deny 對 post-escape exec 階段的影響" },
-        "seccomp-strict": { "applicable": true, "goal": "全開 seccomp profile 是否擋 post-escape exec" },
-        "vnc-off": { "applicable": true, "goal": "移除 VNC listener → readback 通道消失（攻擊面消除；五條鏈中唯一針對性防禦）" },
-        "glibc-pinned": { "applicable": false, "reason": "整數溢位 OOB 非 allocator-metadata 依賴；survey 對 device-logic bug 類標 ❌" },
-        "patched": { "applicable": true, "goal": "≥11.0.0（c035d5ea）擋住整數溢位 OOB" },
-        "vmscape-off": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" },
-        "vmscape-force": { "applicable": false, "reason": "µarch mitigation 與 memory-corruption 鏈無關" }
+        "baseline": { "applicable": true, "goal": "≤10.x build + VNC listener → end-to-end integer-overflow OOB + VNC readback" },
+        "sandbox": { "applicable": true, "goal": "Effect of spawn=deny on the post-escape exec stage" },
+        "seccomp-strict": { "applicable": true, "goal": "Whether the fully-enabled seccomp profile blocks post-escape exec" },
+        "vnc-off": { "applicable": true, "goal": "Removing the VNC listener → the readback channel disappears (attack-surface elimination; the only targeted defense among the five chains)" },
+        "glibc-pinned": { "applicable": false, "reason": "The integer-overflow OOB is not allocator-metadata dependent; the survey marks the device-logic bug class ❌" },
+        "patched": { "applicable": true, "goal": "≥11.0.0 (c035d5ea) blocks the integer-overflow OOB" },
+        "vmscape-off": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
+        "vmscape-force": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" }
       }
     },
     "vmscape": {
       "attack_class": "microarch-bti-leak",
-      "source": "VMSCAPE（IEEE S&P 2026, ETH Zurich; CVE-2025-40300）",
-      "owner": "SOFIA（機制）+ G36maid（重現）",
+      "source": "VMSCAPE (IEEE S&P 2026, ETH Zurich; CVE-2025-40300)",
+      "owner": "SOFIA (mechanism) + G36maid (reproduction)",
       "qemu_device_flags": [],
-      "device_note": "unmodified KVM guest 對 unmodified QEMU host process；無特殊 device，QEMU 版本不影響此鏈",
+      "device_note": "Unmodified KVM guest against an unmodified QEMU host process; no special device, and the QEMU version does not affect this chain",
       "qemu_builds": {
         "unpatched": {
           "ref": "v11.1.0",
-          "note": "非 QEMU bug — 任一 QEMU 版本皆可作為攻擊目標"
+          "note": "Not a QEMU bug — any QEMU version can serve as the attack target"
         },
         "patched": {
           "ref": "v11.1.0",
-          "note": "版本無關對照 cell：patched QEMU + 同 guest 仍泄漏 → 證 QEMU patch ≠ µarch defense（survey open question 3）"
+          "note": "Version-irrelevant control cell: patched QEMU + the same guest still leaks → proves QEMU patch ≠ µarch defense (survey open question 3)"
         }
       },
       "patched_boundary": {
@@ -262,24 +262,24 @@
         "commit_short": "223ba8ee0a39",
         "version": "kernel vmscape-for-linus-20250904",
         "landed": "2025-09-11",
-        "verified": "本機 AMD Ryzen 7 7800X3D (Zen 4) + Linux 7.3.6-zen1-2-zen：sysfs 回傳 Mitigation: IBPB before exit to userspace（results/patch-diff-verification.md）",
-        "note": "此鏈的防禦軸是 host kernel 的 vmscape= 模式（CVE-2025-40300 kernel mitigation，x86_ibpb_exit_to_user：VMEXIT 後返回 userspace 前發射 conditional IBPB），不是 QEMU patch"
+        "verified": "Local AMD Ryzen 7 7800X3D (Zen 4) + Linux 7.3.6-zen1-2-zen: sysfs reports Mitigation: IBPB before exit to userspace (results/patch-diff-verification.md)",
+        "note": "This chain's defense axis is the host kernel's vmscape= mode (the CVE-2025-40300 kernel mitigation, x86_ibpb_exit_to_user: conditional IBPB fired before returning to userspace after VMEXIT), not a QEMU patch"
       },
       "host_requirements": {
-        "cpu": "AMD Zen（family 0x17/0x19/0x1a）或 kernel doc 列出的 Intel 受影響世代；本機 7800X3D（family 25 = 0x19）已確認受影響",
-        "kvm": "必須（unmodified KVM guest）",
-        "kernel": "含 VMSCAPE mitigation 的 kernel（vmscape= early_param + sysfs）；本機 7.3.6-zen1 已確認 IBPB before exit to userspace"
+        "cpu": "AMD Zen (family 0x17/0x19/0x1a) or the Intel affected generations listed in the kernel doc; local 7800X3D (family 25 = 0x19) confirmed affected",
+        "kvm": "Required (unmodified KVM guest)",
+        "kernel": "Kernel containing the VMSCAPE mitigation (vmscape= early_param + sysfs); local 7.3.6-zen1 confirmed IBPB before exit to userspace"
       },
       "matrix": {
-        "baseline": { "applicable": true, "goal": "host kernel 現況下的泄漏基準（本機 zen kernel 現況 = IBPB 已開；以 scripts/audit_defenses.sh 查證）" },
-        "sandbox": { "applicable": false, "reason": "seccomp 只縮 host kernel syscall 面，對 µarch 泄漏完全無效（QEMU security doc；survey §0）" },
-        "seccomp-strict": { "applicable": false, "reason": "同 sandbox：seccomp 對 microarchitectural 攻擊類別無效" },
-        "vnc-off": { "applicable": false, "reason": "無 VNC 攻擊面" },
-        "glibc-pinned": { "applicable": false, "reason": "heap 佈局與 branch predictor 泄漏無關" },
-        "patched": { "applicable": true, "goal": "版本無關對照：patched QEMU 仍泄漏 → 證 patch ≠ µarch defense（survey open question 3）" },
-        "vmscape-off": { "applicable": true, "goal": "無 mitigation 時 guest→host BTI 泄漏應成功（論文：Zen 5 上 154 B/s）" },
-        "vmscape-ibpb": { "applicable": true, "goal": "IBPB before exit to userspace 應擋住泄漏" },
-        "vmscape-force": { "applicable": true, "goal": "force 模式驗證（受影響 CPU 上等同 ibpb；非受影響 CPU 上強制啟用）" }
+        "baseline": { "applicable": true, "goal": "Leak baseline under the host kernel's current state (local zen kernel state = IBPB already enabled; verify with scripts/audit_defenses.sh)" },
+        "sandbox": { "applicable": false, "reason": "seccomp only shrinks the host kernel syscall surface and is completely ineffective against µarch leaks (QEMU security doc; survey §0)" },
+        "seccomp-strict": { "applicable": false, "reason": "Same as sandbox: seccomp is ineffective against the microarchitectural attack class" },
+        "vnc-off": { "applicable": false, "reason": "No VNC attack surface" },
+        "glibc-pinned": { "applicable": false, "reason": "Heap layout is unrelated to branch-predictor leaks" },
+        "patched": { "applicable": true, "goal": "Version-irrelevant control: patched QEMU still leaks → proves patch ≠ µarch defense (survey open question 3)" },
+        "vmscape-off": { "applicable": true, "goal": "Without mitigation the guest→host BTI leak should succeed (paper: 154 B/s on Zen 5)" },
+        "vmscape-ibpb": { "applicable": true, "goal": "IBPB before exit to userspace should block the leak" },
+        "vmscape-force": { "applicable": true, "goal": "Verify force mode (equivalent to ibpb on affected CPUs; force-enabled on unaffected CPUs)" }
       }
     }
   }

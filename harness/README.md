@@ -1,8 +1,10 @@
-# harness/ — 測試與防禦稽核框架（`uv` project）
+# harness/ — Testing and defense audit framework (`uv` project)
 
-專注於主機／QEMU 防禦稽核、組態驗證與實驗紀錄（結果彙整與圖表繪製已獨立拆至 [`../analysis/`](../analysis/README.md)）。
+Focused on host/QEMU defense auditing, config verification, and experiment
+records (result aggregation and figure plotting live separately in
+[`../analysis/`](../analysis/README.md)).
 
-## 指令
+## Commands
 
 ```bash
 cd harness
@@ -12,12 +14,12 @@ uv run harness verify --chain virtio-gpu-vnc --config patched
 uv run pytest -v
 ```
 
-## 模組職責
+## Module responsibilities
 
-| 檔案 | 職責 |
+| File | Responsibility |
 | --- | --- |
-| `src/harness/config.py` | 5 條 chain、7 軸防禦與修補邊界結構定義 |
-| `src/harness/audit.py` | 探測主機 KVM / glibc / sysfs `vmscape` 與 QEMU 二進位（版本、`libseccomp`、執行期 `Seccomp: 2` + `NoNewPrivs: 1`、裝置支援） |
-| `src/harness/runner.py` | 非破壞性防禦組態驗證與 JSONL provenance 紀錄（寫入 `results/raw/`） |
-| `src/harness/cli.py` | `audit` / `verify` / `run` 子指令入口 |
-| `tests/test_harness.py` | 單元與本機實測驗證（`uv run pytest`） |
+| `src/harness/config.py` | Structure definitions for the 5 chains, 7 defense axes, and patch boundaries |
+| `src/harness/audit.py` | Probes host KVM / glibc / sysfs `vmscape` and the QEMU binary (version, `libseccomp`, runtime `Seccomp: 2` + `NoNewPrivs: 1`, device support) |
+| `src/harness/runner.py` | Non-destructive defense config verification and JSONL provenance records (written to `results/raw/`) |
+| `src/harness/cli.py` | `audit` / `verify` / `run` subcommand entry points |
+| `tests/test_harness.py` | Unit and local integration verification (`uv run pytest`) |
