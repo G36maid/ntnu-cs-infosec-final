@@ -8,8 +8,9 @@ cd report && tectonic report.tex
 ```
 
 引擎固定 `tectonic`，中文需 `xeCJK` + `Noto Sans CJK TC`（勿改引擎）。
-目前版本：**21 頁，含摘要、8 節、3 張 booktabs 表（patch boundary／防禦矩陣／
-BTI 譜系）與 source-pinned 書目（60+ 筆）**。
+目前版本：**27 頁，含摘要、8 節、6 張 booktabs 表（patch boundary／防禦矩陣／
+本機 patch 比對／本機執行期實測／BTI 譜系／爆炸半徑）與 source-pinned 書目
+（60+ 筆）**。
 
 ## 報告結構
 
