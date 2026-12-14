@@ -1,7 +1,7 @@
 # Final Project Proposal — Guest-to-Host Escapes in QEMU/KVM
 
-> 提案原文（2026-12-03，G36maid），於 2026-12-08 經組內表決選定（見
-> [`decisions.md`](decisions.md)）。
+> Original proposal text (2026-12-03, G36maid), selected by team vote on
+> 2026-12-08 (see [`decisions.md`](decisions.md)).
 
 Topic: **Guest-to-Host Escapes in QEMU/KVM — Reproduce, Measure, Defend**
 
