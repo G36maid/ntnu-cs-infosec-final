@@ -43,7 +43,7 @@
 
 | Discord handle | 角色 | 負責範圍 |
 | --- | --- | --- |
-| Zed (g36_maid) | 領銜 / exploit chain reproduction | 攻擊鏈重現與除錯（edu → virtio-snd → nvme-dif → virtio-gpu-vnc → VMSCAPE） |
+| G36maid | 領銜 / exploit chain reproduction | 攻擊鏈重現與除錯（edu → virtio-snd → nvme-dif → virtio-gpu-vnc → VMSCAPE） |
 | 10-chan | Test harness | 自動化：boot guest → run PoC → record outcome（`harness/`，uv project） |
 | shiraga | Environment automation | 釘版 QEMU/glibc 的 Docker 建置、防禦 config matrix、實驗紀錄（`env/`） |
 | MysteryStarfish | 影片 + 視覺化 | 12/20 影片、matrix 視覺化（`video/`） |
@@ -65,7 +65,7 @@ uv run harness run --chain edu-device --config baseline --runs 10
 
 | 日期 | 事項 |
 | --- | --- |
-| 12/15（二） | 進度報告（Zed 的 agent 環境 + 初步結果） |
+| 12/15（二） | 進度報告（G36maid 的 agent 環境 + 初步結果） |
 | 12/20（日）23:59 | **期末報告影片** deadline（組長在 Moodle 貼連結）+ HW4 deadline |
 | 12/28（一）14:30–14:40 | 口頭問答（10 分鐘，誠樓 D 209） |
 | 開題簡報 | 已於 11/30 繳交 ✅ |

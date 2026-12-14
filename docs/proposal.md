@@ -1,6 +1,6 @@
 # Final Project Proposal — Guest-to-Host Escapes in QEMU/KVM
 
-> 提案原文（2026-12-03，g36_maid [Zed]），於 2026-12-08 經組內表決選定（見
+> 提案原文（2026-12-03，G36maid），於 2026-12-08 經組內表決選定（見
 > [`decisions.md`](decisions.md)）。
 
 Topic: **Guest-to-Host Escapes in QEMU/KVM — Reproduce, Measure, Defend**
@@ -57,7 +57,7 @@ dying under `-sandbox`.
 
 ## Division of Labor
 
-- Zed (g36_maid): exploit-chain reproduction & debugging (the chains above)
+- G36maid: exploit-chain reproduction & debugging (the chains above)
 - 10-chan: automated test harness (boot guest → run PoC → record outcome,
   repeated runs) — algorithmic/engineering work
 - shiraga: environment automation (pinned QEMU/glibc builds in Docker,

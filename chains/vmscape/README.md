@@ -10,7 +10,7 @@
 | Unpatched → patched 邊界 | **修補責任在 kernel/KVM**：unpatched = 無 vmscape 緩解的 kernel（主線 <6.17 / stable <6.12.47 系，確切 stable 釘版待驗證）；patched = kernel 含 `vmscape-for-linus-20250904`（merge `223ba8ee0a3986718c874b66ed24e7f87f6b8124`）+ cmdline `vmscape=ibpb\|force`（`off`=關閉）。**QEMU 版本完全無關**——「patched QEMU」不擋此鏈 |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/04 全文、05 §0/§1/§6）；機制章節由 SOFIA 統稿進 report |
 | Repro status | `not-started`；硬體：**Zen 4/5 皆受影響**，本機 7800X3D（Zen 4）可重現 ✅（survey 04 §4.2 確認） |
-| 負責 | SOFIA（文獻調查/機制章節）+ Zed（重現） |
+| 負責 | SOFIA（文獻調查/機制章節）+ G36maid（重現） |
 
 ## Subsystem Architecture & Root Cause
 

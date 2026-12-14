@@ -10,7 +10,7 @@
 | Unpatched → patched 邊界 | **unpatched**：fix `0b9935a8`（2026-10-21）之前，含 ThreatBook 實測的 v11.1.0-rc3（`3e3ccab1`）；**patched**：commit `0b9935a847175c29ea794bbf42a79230fbf4031b` "hw/nvme: verify source and destination lba size for copy"（Fixes `d522aef88d42`） |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 2、03 §1/§4、05 §6） |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `nvme` + `e1000` device ok） |
-| 負責 | Zed |
+| 負責 | G36maid |
 
 ## Subsystem Architecture & Root Cause
 

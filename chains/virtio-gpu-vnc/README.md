@@ -10,7 +10,7 @@
 | Unpatched → patched 邊界 | **unpatched**：全部 **10.x**（含 10.0.2 / UTM）— fix **未 backport 到任何 10.x**；**patched**：≥ **QEMU 11.0.0**（2026-04-21），commits `c035d5ea` + `2a886bd` |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 1、03 §1/§4/§5、05 §0） |
 | Repro status | `not-started`（本機 v11.1.0 = patched side，可先驗證「擋住」；unpatched side 用 10.0.x） |
-| 負責 | Zed |
+| 負責 | G36maid |
 
 ## Subsystem Architecture & Root Cause
 

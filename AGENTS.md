@@ -31,9 +31,9 @@
 | --- | --- | --- |
 | `harness/` | 10-chan | uv project：boot guest → run PoC → record outcome，重複 n 次 |
 | `env/` | shiraga | Docker 釘版 QEMU/glibc、防禦 config matrix、實驗腳本 |
-| `chains/<name>/` | Zed + 各自認領 | 每條 chain 的機制 write-up + 重現筆記 + 重現結果 |
+| `chains/<name>/` | G36maid + 各自認領 | 每條 chain 的機制 write-up + 重現筆記 + 重現結果 |
 | `results/` | 共同 | attack × defense matrix（CSV）與摘要 |
-| `report/` | Zed 統稿 | zh-TW LaTeX 報告 |
+| `report/` | G36maid 統稿 | zh-TW LaTeX 報告 |
 | `video/` | MysteryStarfish | 分鏡、腳本、字幕、錄製素材 |
 
 ## 實驗紀律

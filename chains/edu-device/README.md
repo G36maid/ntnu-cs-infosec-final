@@ -10,7 +10,7 @@
 | Unpatched → patched 邊界 | **unpatched**：fix `abb4251`（2025-11）之前的主線，或任何含 `--enable-test-devices` 的自建 build（patch 前主線的預設狀態）；**patched**：commit `abb4251926753`（"hw/misc/edu: restrict dma access to dma buffer"，主線 `42f599172ae0` 的 stable cherry-pick）或其 distro backport |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6 周邊、05 §2/§6） |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `edu` device 存在） |
-| 負責 | Zed |
+| 負責 | G36maid |
 
 ## Subsystem Architecture & Root Cause
 

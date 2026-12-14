@@ -10,7 +10,7 @@
 | Unpatched → patched 邊界 | **CVE-2024-7730**：patched ≥ QEMU **9.1.0**（commit `98e77e3dd8dd`，2024-07）；**CVE-2026-3195/3196**：2026-03 同週兩個 commits 修復（確切 hash 待查），CVE 紀錄 2026-06-19 發布，affected **8.2.0–10.2.1** |
 | Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6、03 §1/§3、05 §0/§2/§6） |
 | Repro status | `not-started`（本機 v11.1.0 build 已驗證 `virtio-snd-pci` ok；v11.1.0 屬 patched side） |
-| 負責 | Zed |
+| 負責 | G36maid |
 
 ## Subsystem Architecture & Root Cause
 
