@@ -1,6 +1,6 @@
 # AGENTS.md — NTNU 資安期末專題 repo
 
-這是一個**課程期末專題 repo**。所有 agent（以及人類）在此協作時請遵守以下規則。
+國立臺灣師範大學資訊工程學系（NTNU CSIE）115-1「資訊安全」（紀博文教授，[課程網站](https://sites.google.com/gapps.ntnu.edu.tw/neokent/teaching/[2026][Fall]-information-security)）期末專題 repo。所有 agent 與協作者請遵守以下規則。
 
 ## 不可妥協的工具鏈規則
 
