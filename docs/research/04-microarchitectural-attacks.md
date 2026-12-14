@@ -4,7 +4,7 @@
 > 不完整的 branch predictor isolation 模型」，並為報告 Related Work / 「用自己的話介紹
 > VMSCAPE」章節提供機制層材料。
 > 主資料來源：VMSCAPE 論文全文（PDF 已下載精讀：https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf）
-> + Linux kernel mitiage 文件 + LKML patch 系列 + 各攻擊論文官網/USENIX 頁面。
+> + Linux kernel mitigation 文件 + LKML patch 系列 + 各攻擊論文官網/USENIX 頁面。
 
 ## 0. 一句話定位（給報告寫作者）
 
@@ -137,7 +137,7 @@ guest userspace（GU）攻擊 host userspace（HU，即 QEMU）這條縫隙，�
 ## 4. 防禦現狀（kernel 端）與對我們 matrix 的意義
 
 ### 4.1 Linux kernel 緩解（已進 mainline + stable）
-- 主 patch 系列：`vmscape-for-linus-20250904`（Dave Hansen；merge 223ba8ee0a3986718c874b66ed24e7f87f6b8124）：enumerate `X86_BUG_VMSCAPE` + 受影響 CPU 清單 + conditional IBPF 緩解 + `vmscape={off|ibpb|force}` cmdline + sysfs `/sys/devices/system/cpu/vulnerabilities/vmscape`。內容：
+- 主 patch 系列：`vmscape-for-linus-20250904`（Dave Hansen；merge 223ba8ee0a3986718c874b66ed24e7f87f6b8124）：enumerate `X86_BUG_VMSCAPE` + 受影響 CPU 清單 + conditional IBPB 緩解 + `vmscape={off|ibpb|force}` cmdline + sysfs `/sys/devices/system/cpu/vulnerabilities/vmscape`。內容：
   - **IBPB before exit to userspace（預設 AUTO）**：kernel 記號「此 CPU 剛跑過 guest」，在 VMEXIT 後**第一次回到 userspace 之前**發 IBPB；若 VMEXIT 後未經 userspace 就重進 guest 則不發（把 IBPB 移出 fast path）。`vcpu_enter_guest()` 中設 `x86_ibpb_exit_to_user` flag（`arch/x86/kvm/x86.c`）。
   - **IBPB on VMEXIT**：當系統因 Retbleed/SRSO 已經每次 VMEXIT 發 IBPB 時自動採用。
 - 後續優化（Pawan Gupta, Intel, 2025-09-24 patchset）：BHI_CTRL-capable CPU（Alder Lake 之後）只需 **`clear_bhb_long_loop()`（BHB clear）取代完整 IBPB** —— `VMSCAPE_MITIGATION_BHB_CLEAR_EXIT_TO_USER`；`vmscape=auto` 依 CPU 選擇。

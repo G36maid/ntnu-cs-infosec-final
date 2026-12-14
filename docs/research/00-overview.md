@@ -12,6 +12,7 @@
 | 03 | [cves-advisories-2025-2026.md](03-cves-advisories-2025-2026.md) | 46 個 CVE（9 個 escape-class）+ 2026 月度時間線 + QEMU 流程變化 | ✅ |
 | 04 | [microarchitectural-attacks.md](04-microarchitectural-attacks.md) | Spectre 譜系 → VMSCAPE 機制深讀（緩解 §9、patch 來源驗證） | ✅ |
 | 05 | [defenses-hardening.md](05-defenses-hardening.md) | 防禦全集 + **defense-evaluation gap 確認（我們的貢獻成立）** | ✅ |
+| 06 | [blast-radius-real-world-impact.md](06-blast-radius-real-world-impact.md) | 現實爆炸半徑：分層 blast radius 對照 + 2026 雲端供應商實際事件（DigitalOcean / Cloudflare / HCP Terraform / Zeabur / Railway / Xen XSA-523 / ESXi MAESTRO / SSHole 對照） | ✅ |
 
 ## 已知 vs 新增
 
@@ -31,16 +32,43 @@
 | 業界 | Januscape CVE-2026-53359、ITScape CVE-2026-46316（in-kernel KVM） | **負面控制組**：QEMU 防禦全擋不住 → 「防禦邊界=bug 位置」結論 |
 | CVE | CVE-2026-50626（virtio packed/IN_ORDER，2026-12-14 發布，零 writeup） | 原創重現候選 |
 
-**勘誤/未證實**：fuzzer 對應是 **Morphuzz**（USENIX'22），"Montage" 是 JS engine fuzzer（勿混用）；HIPFuzz、Nyx-NG 細節 UNCONFIRMED；VDUSE/vhost-user 攻擊面尚無學術論文（以灰色文獻支撐）。
+**勘誤/已核實修正（2026-12-15 複查）**：
+- `Montage`（Lee et al., USENIX Sec'20）是 JS engine fuzzer；Jang et al. (USENIX Sec'23) 實際上是 **ReUSB**（USB driver fuzzing），原筆記混用已更正。
+- `Nyx-NG`（USENIX Sec'22）不存在，原論文為 **Nyx**（Schumilo et al., USENIX Sec'21）與 Nyx-Net（EuroSys'22）。
+- `HIPFuzz` 不存在，最接近的真實論文為 **HyperFuzzer**（Ge et al., ACM CCS'21）。
+- `CVE-2026-99999`（"PwnEscape"，Paulos Yibelo / pwn.ai + NebuSec）經查證為真實漏洞（Linux kernel `virtio-net` / TAP `CHECKSUM_PARTIAL` 錯誤驗證，可跨 KVM/QEMU/Firecracker 逃逸）。
+- VDUSE/vhost-user 攻擊面尚無專門學術論文（以灰色文獻與 arXiv 2412.16754 支撐）。
+
+**2026 現實事件校準（06 調查線，2026-12-15）**：
+
+- **野外武器化已證實**：VMware ESXi MAESTRO（CVE-2025-22224~22226）列入 CISA KEV，
+  證實用於間諜與勒索行動；對照組 SSHole（CVE-2026-123158）披露後 ~40 小時即被
+  大規模野外利用——hypervisor escape 是「垂直最後防線」，入口漏洞武器化更快。
+- **雲端供應商實質隔離 / 控制面失守**：DigitalOcean `CVE-2026-99312`（Droplet guest
+  root 讀 ~127 GB host RAM + 寫 host kernel）、Cloudflare Containers 60 KiB 跨租戶
+  殘留（64 KiB block 只清零 4 KiB）、HCP Terraform `HCSEC-2026-64`（GitHub bot 攻陷
+  → CI secrets → 平台全面停機）、Zeabur 共享叢集連環失守 → 2026-12-31 永久關站、
+  Railway 多租戶 build 部分逃逸 → $740k AI key 盜刷、Xen XSA-523
+  （CVE-2026-102703/102704，波及 Qubes OS / XCP-ng）。
+- **架構防禦現實破防**：Firecracker（CVE-2026-122192 / CVE-2026-5747）、Cloud
+  Hypervisor（CVE-2026-45782 / CVE-2026-27211）、gVisor 2026-12 預設 4 洞串聯、
+  Kata 三洞——Rust VMM / sandbox 縮 surface 但不改變 L3/L4。
+- **對專案意義**：報告與口試的風險敘事由「實驗室 PoC」升級為「爆炸半徑 = bug 層級
+  × 預設啟用率 × 共享狀態清理完整度」；事實源統一引用 06，並摺進
+  `docs/defense-boundary-guide.md` 的實戰教訓節。
 
 ## 對專案的直接影響（執行決策）
 
 1. **Chain 數量**：3+VMSCAPE → 5 條重現目標（+virtio-gpu-vnc、候補 CXL）。
-2. **防禦維度修正**：每條 chain 的 "patched" 邊界不同 — edu=commit abb4251（2025-11）、virtio-snd=9.1.0、nvme-dif=`0b9935a8`、virtio-gpu-vnc=11.0.0（`c035d5ea`，**未 backport 到 10.x**）、VMSCAPE=**kernel IBPB 而非 QEMU patch**。
+2. **防禦維度修正**：每條 chain 的 "patched" 邊界不同 — edu=commit `abb4251`（2025-11）、virtio-snd=**雙邊界**（9.1.0 為 CVE-2024-7730 初次不完整修補；OtterSec anchor 的 CVE-2026-3195 影響至 10.2.1，2026-03 修補）、nvme-dif=`0b9935a8`（2026-10-21，無 CVE）、virtio-gpu-vnc=11.0.0（`c035d5ea`，**未 backport 到 10.x**）、VMSCAPE=**kernel IBPB 而非 QEMU patch**。
 3. **`-sandbox` 實驗焦點**：QEMU #4671 `spawn=deny` 繞過（execveat/setns/unshare）+ 32-bit denylist 截斷繞過 → 量測 `-sandbox` 對各 chain 的 `system()` 階段是否真的有效。
 4. **glibc 維度**：tcache key(2.29)/safe-linking(2.32)/hook removal(2.34) 對 heap chain 的影響。
 5. **VMSCAPE 維度**：kernel cmdline `vmscape=off|ibpb|auto|force` + microcode；本機 7800X3D(Zen 4) + zen kernel 已有 mitigation → 可做 on/off 對照。
 6. **Matrix 已確認的既有結論**（文獻已寫明，我們做驗證）：seccomp 不擋 memory-corruption/µarch、patched QEMU 不擋 VMSCAPE、out-of-process/Rust VMM 消除 surface 但不擋 µarch、IBPB-on-exit 只擋 VMSCAPE。
+7. **爆炸半徑敘事**：report 與口試引用 `06-blast-radius-real-world-impact.md` 的
+   分層對照表與 2026 雲端事件（DigitalOcean / Cloudflare / HCP Terraform / Zeabur /
+   Railway / XSA-523 / MAESTRO），把「釘版重現」連到「現實營運衝擊」——
+   QEMU userspace 逃逸可被壓縮到單一受限行程，L3/L4 則放大到整節點全部租戶。
 
 ## 待驗證的 unknown（= 我們的實驗目標，即 matrix 的空格）
 

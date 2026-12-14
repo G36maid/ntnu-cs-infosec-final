@@ -69,9 +69,9 @@
 
 ## 2. Virtio & device-emulation hardening
 - Virtqueue validation: recurring class of fixes — queue-size validation against allocated max (`virtio: fix queue size validation against allocated maximum`, 2026, bsc#1279962), virtio-mmio QUEUE_NUM_MAX, `virtio-net` RSS indirection-table OOB (CVE-2024-6505), DMA re-entrancy guards (`virtio_bh_new_guarded()` helper, CVE-2024-3446 across virtio-crypto/-serial/-gpu, sdhci CVE-2024-3447). Sources: https://packagehub.suse.com/packages/qemu/8_2_7-150600_3_20_1/ ; https://access.redhat.com/security/cve/cve-2024-3446
-- virtio-snd (our chain): CVE-2024-7730 heap overflow in `virtio_snd_pcm_in_cb()`; found by Zheyu Ma via fuzzing (GitLab #2427), fixed upstream 2024-07 by commit 98e77e3dd8dd ("virtio-snd: add max size bounds check in input cb"), fixed in QEMU 9.1.0. https://github.com/qemu/qemu/commit/98e77e3dd8dd6e7aa9a7dffa60f49c8c8a49d4e3 ; https://osv.dev/vulnerability/CVE-2024-7730 ; https://flawdb.com/CVE-2024-7730
+- virtio-snd (our chain): CVE-2024-7730 heap overflow in `virtio_snd_pcm_in_cb()`; found by Zheyu Ma via fuzzing (GitLab #2427), initially patched in QEMU 9.1.0 by commit `98e77e3dd8dd`, **but the fix was incomplete** — OtterSec (2026-03) exploited the remaining underflow/bounds gap as **CVE-2026-3195** (affecting QEMU 8.2.0–10.2.1, tested on `ece408818d27`), completely fixed in 2026-03 / 10.2.2+. https://github.com/qemu/qemu/commit/98e77e3dd8dd6e7aa9a7dffa60f49c8c8a49d4e3 ; https://osv.dev/vulnerability/CVE-2024-7730 ; https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/
 - edu (our chain): the OOB-DMA bug in `hw/misc/edu.c` (`edu_check_range` logs but does not abort) was silently hardened upstream in 2025 by "hw/misc/edu: restrict dma access to dma buffer" (commit abb4251926753, cherry-pick of 42f599172ae0) after GitLab issue #3852. Note: EDU is a test-only device (`CONFIG_TEST_DEVICES`); no production build ships it. https://github.com/qemu/qemu/commit/abb42519267532de959534d0d27459ac9aba985d ; writeup: https://github.com/xchglabs/Qemu-guest-to-host
-- nvme-dif: hw/nvme has had OOB fixes (CVE-2024-26328 SR-IOV NumVFs, DIF/metadata bounds checks). Exact CVE for the DIF path we reproduce: UNCONFIRMED — verify the specific fix commit in hw/nvme/dif.c before writing the chain README. https://access.redhat.com/security/cve/cve-2024-26328
+- nvme-dif: cross-namespace Copy DIF/PRACT OOB write/read (ThreatBook, GitLab #4173, 2026-08-11; no CVE assigned as NVMe was outside QEMU's narrowed security boundary). Fixed upstream 2026-10-21 by commit `0b9935a847175c29ea794bbf42a79230fbf4031b` ("hw/nvme: verify source and destination lba size for copy"). https://github.com/qemu/qemu/commit/0b9935a847175c29ea794bbf42a79230fbf4031b
 - libvhost-user / VDUSE hardening: QEMU 10.0.13 stable backports: `libvduse: validate vq size`, `libvhost-user: fix heap overflow in vu_check_queue_inflights`, `validate last_batch_head`, `protect against OOB vring queue access`. Meaning: even out-of-process vhost-user backends needed queue validation — the bug class moves with the code. https://lists.libreplanet.org/archive/html/qemu-stable/2026-08/msg00642.html
 - virtiofsd: separate vhost-user daemon; drops capabilities, seccomp-limited syscalls, sandbox=namespace (mount+pid+net namespaces + pivot_root into shared dir) or chroot mode; prevents FS escapes via symlinks. Default namespace mode. https://gitlab.com/qemu-project/qemu/-/blob/master/tools/virtiofsd/
 - libslirp: removed from QEMU tree in 7.2 (external libslirp only); tcp_emu disabled by default since libslirp 4.1.0 (it "caused several CVEs"); continued stream of slirp CVEs (e.g., 2026: CVE-2026-9539, CVE-2026-95507/8). Modern replacement: passt (sandboxed user-mode networking in separate process; `-netdev passt`). https://wiki.qemu.org/ChangeLog/7.1 ; https://lists.nongnu.org/archive/html/qemu-devel/2022-09/msg05447.html ; https://qemu.googlesource.com/libslirp/+/refs/heads/master/CHANGELOG.md ; https://developers.redhat.com/articles/2025/07/29/enable-rootless-vms-user-mode-networking-using-passt
@@ -83,7 +83,7 @@
   - Xen deprivileging design doc (qemu as non-dom0 device model): https://xenbits.xen.org/docs/unstable/designs/qemu-deprivilege.html
 - Out-of-process device backends: virtiofsd (above), vhost-user-net/gpu/sound, passt, VDUSE. Effect: memory-corruption escape from QEMU core no longer reaches these parsers, and escaping the daemon gives only its restricted privileges.
 - Google crosvm/Cuttlefish: crosvm is Rust, runs devices in sandboxed child processes (minijail). (minijail detail UNCONFIRMED in this search round — verify at https://chromium.googlesource.com/chromiumos/platform/minijail/ and https://crosvm.dev/book/ before citing in report.)
-- Rust VMMs as architectural defense: Firecracker (AWS, minimal devices, no QEMU), Cloud Hypervisor, crosvm. GKE Sandbox deploys Kata Containers with Cloud Hypervisor as VMM; gVisor as a userspace-kernel alternative. https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing
+- Rust VMMs as architectural defense: Firecracker (Agache et al., USENIX NSDI 2020, `references/firecracker-nsdi20.md`, AWS minimal devices, no QEMU), Cloud Hypervisor, crosvm. GKE Sandbox deploys Kata Containers with Cloud Hypervisor as VMM; gVisor as a userspace-kernel alternative. https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing
 - AWS Nitro: custom hardware offload + Firecracker microVMs; QEMU not in the guest-facing path. (General design doc: https://aws.amazon.com/ec2/nitro/ — UNCONFIRMED details in this search round.)
 - Azure: Hyper-V based; Hyper-V was itself fuzzed by HYPERPILL (9 new bugs found) — architectural defense ≠ bug-free. https://www.usenix.org/system/files/usenixsecurity24-bulekov.pdf
 - Key literature:
@@ -104,9 +104,9 @@
 - NYX (USENIX Sec 2021): snapshot-fuzzing, 44 new bugs, 22 CVEs, on QEMU 5.0/bhyve. https://www.usenix.org/system/files/usenixsecurity21-schumilo.pdf
 - V-Shuttle (CCS 2021): 35 bugs, 17 CVEs (QEMU/VirtualBox). https://dl.acm.org/doi/10.1145/3460120.3484811
 - ViDeZZo (S&P/Oakland 2023): dependency-aware; 24 existing + 28 new bugs (incl. CVE-2020-25084 EHCI UAF, CVE-2020-25085 SDHCI HBO). https://hexhive.epfl.ch/publications/files/23Oakland4.pdf
-- Montage (USENIX Sec 2023, Jang et al.): API-guided fuzzing of vulnerable device drivers — note: this is the hypervisor/device one; the *other* Montage (JS fuzzer, USENIX Sec 2020) is unrelated. https://www.usenix.org/system/files/usenixsecurity23-jang.pdf
+- ReUSB (USENIX Sec 2023, Jisoo Jang et al.): replay-guided USB device driver fuzzing (original draft misnamed this as "Montage"; Montage by Lee et al., USENIX Sec 2020 is a JS engine fuzzer).
 - HYPERPILL (USENIX Sec 2024): 26 new bugs in QEMU 8.0/Hyper-V/macOS. https://www.usenix.org/system/files/usenixsecurity24-bulekov.pdf
-- "HIPFuzz": could NOT confirm in searches (2026-12-14) — likely a misremembered name; nearest matches are HYPERPILL / hAFL1. Mark UNCONFIRMED; verify before citing.
+- HyperFuzzer (ACM CCS 2021, Ge et al.): hybrid vCPU fuzzer using Intel PT; found 11 Hyper-V vCPU bugs (original draft misremembered this as "HIPFuzz", which does not exist).
 - Hardening outcomes visible in changelogs: virtio-snd bounds check (found by Zheyu Ma fuzzing, GitLab #2427), libvhost-user/libvduse validation backports (10.0.13), QEMU's in-tree generic device fuzzer + ASan CI. https://www.qemu.org/docs/master/devel/testing/fuzzing.html
 - Limitation: fuzzing excludes side channels by threat model (HYPERPILL explicitly), so µarch class is untouched by fuzzing-as-defense.
 
@@ -115,8 +115,8 @@
 - Stable process: fixes (CVE fixes, regressions) backported to `stable-N.x` branches of the last major release; per-bug backports cherry-picked and tagged (e.g., edu fix cherry-picked to stable, commit abb4251; virtio queue-size validation backported into 8.2.7/10.0.13). https://www.qemu.org/docs/master/devel/stable-process.html
 - Operational meaning per chain:
   - edu: patch = ≥ commit 42f599172ae0/abb4251 (Nov 2025) or distro backport. Note EDU not shipped in distro builds — "unpatched" is the default for self-built QEMU with `--enable-test-devices` (our setup).
-  - virtio-snd: "patched" = QEMU ≥ 9.1.0 (CVE-2024-7730) — clean version boundary for our matrix. https://osv.dev/vulnerability/CVE-2024-7730
-  - nvme-dif: boundary = whichever distro backport contains the hw/nvme fix (verify commit; CVE UNCONFIRMED).
+  - virtio-snd: dual boundary — QEMU 9.1.0 fixed CVE-2024-7730 incompletely; OtterSec's 2026 anchor (CVE-2026-3195) affects 8.2.0–10.2.1 (`ece408818d27`), fixed in 2026-03 / 10.2.2+.
+  - nvme-dif: no CVE assigned; fixed by commit `0b9935a847175c29ea794bbf42a79230fbf4031b` (2026-10-21).
   - VMSCAPE (CVE-2025-40300): NOT a QEMU patch — defense = Linux kernel IBPB-before-exit-to-userspace + (partial) CPU µcode; QEMU version is irrelevant; "patched QEMU" does NOT help. https://www.kernel.org/doc/html/latest/admin-guide/hw-vuln/vmscape.html ; https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/
   - libslirp chains: boundary = libslirp version (tcp_emu off since 4.1.0; 2026 CVE fixes in 4.9.5–4.9.8), not QEMU version.
 
@@ -140,8 +140,6 @@
 - "HIPFuzz hyper-interface fuzzing hypervisor paper"
 - "HYPER-CUBE high-throughput hypervisor fuzzer 2019 QEMU"
 
-## 8. UNCONFIRMED items (verify before report)
-- HIPFuzz existence/name.
-- Exact CVE + fix commit for the nvme-dif chain.
-- crosvm/minijail sandbox specifics; AWS Nitro doc details.
-- VMSCAPE IBPB mitigation exact kernel version boundary (kernel.org doc says "latest versions"; pin the specific stable kernel we test).
+## 8. Remaining verification items
+- crosvm/minijail sandbox specifics; AWS Nitro hardware offload doc details.
+- VMSCAPE IBPB mitigation exact stable-kernel backport versions (host verified: Linux 7.3.6-zen1-2-zen reports `Mitigation: IBPB before exit to userspace`).
