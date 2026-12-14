@@ -2,53 +2,53 @@
 
 ## Metadata
 
-| 欄位 | 值 |
+| Field | Value |
 | --- | --- |
-| Source | QEMU GitLab issue [#4173](https://gitlab.com/qemu-project/qemu/-/work_items/4173) — Feng Xue & XGPT（ThreatBook），2026-08-11。PoC 級完整 chain 描述於 issue 內。姊妹篇：Icarus — *NVMe COPY × FORMAT NVM TOCTOU*（2026-10-29）：<https://icarus.codes/blog/qemu-escape> |
-| CVE / advisory | **無 CVE** — 2026-12 `.secure` security boundary 把 NVMe/CXL 類排除在 CVE 資格外（`docs/research/03-cves-advisories-2025-2026.md` §4）；追蹤管道 = GitLab issue + oss-security，非 NVD |
-| Vulnerability class | Heap OOB write（CWE-787）+ OOB read（CWE-125）；跨 namespace DIF/PRACT 幾何錯配 |
-| Unpatched → patched 邊界 | **unpatched**：fix `0b9935a8`（2026-10-21）之前，含 ThreatBook 實測的 v11.1.0-rc3（`3e3ccab1`）；**patched**：commit `0b9935a847175c29ea794bbf42a79230fbf4031b` "hw/nvme: verify source and destination lba size for copy"（Fixes `d522aef88d42`） |
-| Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 2、03 §1/§4、05 §6） |
-| 本機 v11.1.0 實證 | ⚠️ **尚未修補（本機查核）**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/nvme/ctrl.c:3177–3184`，確認 `nvme_copy_corresp_pi_match()` 僅檢查 `ms`/`pif`，**仍缺 `sns->lbaf.ds == dns->lbaf.ds` 檢查**（引入點 `d522aef88d42`；後由 `0b9935a8` 於 2026-10-21 補上，未進 `v11.1.0`）—— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started`（本機 v11.1.0 build 已驗證 `nvme` + `e1000` device ok） |
-| 負責 | G36maid |
+| Source | QEMU GitLab issue [#4173](https://gitlab.com/qemu-project/qemu/-/work_items/4173) — Feng Xue & XGPT (ThreatBook), 2026-08-11. A PoC-level complete chain description is in the issue. Sister piece: Icarus — *NVMe COPY × FORMAT NVM TOCTOU* (2026-10-29): <https://icarus.codes/blog/qemu-escape> |
+| CVE / advisory | **No CVE** — the 2026-12 `.secure` security boundary excludes the NVMe/CXL class from CVE eligibility (`docs/research/03-cves-advisories-2025-2026.md` §4); tracking channel = GitLab issue + oss-security, not NVD |
+| Vulnerability class | Heap OOB write (CWE-787) + OOB read (CWE-125); cross-namespace DIF/PRACT geometry mismatch |
+| Unpatched → patched boundary | **Unpatched**: before fix `0b9935a8` (2026-10-21), including the v11.1.0-rc3 (`3e3ccab1`) tested by ThreatBook; **patched**: commit `0b9935a847175c29ea794bbf42a79230fbf4031b` "hw/nvme: verify source and destination lba size for copy" (Fixes `d522aef88d42`) |
+| Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 2, 03 §1/§4, 05 §6) |
+| Local v11.1.0 verification | ⚠️ **Not yet patched (verified locally)**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/nvme/ctrl.c:3177–3184` — `nvme_copy_corresp_pi_match()` checks only `ms`/`pif` and **still lacks the `sns->lbaf.ds == dns->lbaf.ds` check** (introduced by `d522aef88d42`; later added by `0b9935a8` on 2026-10-21, not in `v11.1.0`). Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
+| Repro status | `not-started` (local v11.1.0 build verified `nvme` + `e1000` devices ok) |
+| Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
 
-**裝置架構**：`hw/nvme/` 模擬 NVMe controller + 多 namespace。每個 namespace 有獨立幾何：`lbasz`（LBA size）、metadata size（`ms`）、PI format（Protection Information）。**COPY command（opcode 0x19）** 把來源 namespace 的 LBA 範圍複製到目的 namespace。當 namespace 帶 PI 時，QEMU 在 bounce buffer 內做 DIF tuple（guard/apptag/reftag）的 generate/strip；**PRACT**（Protection Information Action，由 cdw12 `prinfow` 控制）決定是否在傳輸中代做 CRC。
+**Device architecture**: `hw/nvme/` emulates an NVMe controller + multiple namespaces. Each namespace has its own geometry: `lbasz` (LBA size), metadata size (`ms`), PI format (Protection Information). The **COPY command (opcode 0x19)** copies LBA ranges from a source namespace to a destination namespace. When a namespace carries PI, QEMU generates/strips DIF tuples (guard/apptag/reftag) inside a bounce buffer; **PRACT** (Protection Information Action, controlled by cdw12 `prinfow`) decides whether the CRC is handled in-line during the transfer.
 
-**Root cause（source-vs-dest 幾何錯配）**：`nvme_do_copy` 以**來源** namespace 幾何配置 bounce buffer（`mssrl * (sns->lbasz + MAX(ms))`），但 `nvme_copy_in_completed_cb` 以**目的** namespace 幾何計算 metadata window（`mbounce = bounce + nvme_l2b(dns, nlb)`）。當 ns1=512B/no-PI、ns2=1024B/`ms=8, pi=1` 時，目的側指標遠超緩衝區 → DIF generate loop（`nvme_dif_pract_generate_dif_crc16`）寫出界；且 OOB 區域被 `nvme_copy_out_cb` 寫進目的磁碟 metadata → guest 讀回 → **in-band leak**（PIE/libc/heap 位址，in-band 打掉 ASLR，不需任何 host 側資訊）。
+**Root cause (source-vs-destination geometry mismatch)**: `nvme_do_copy` allocates the bounce buffer using the **source** namespace's geometry (`mssrl * (sns->lbasz + MAX(ms))`), but `nvme_copy_in_completed_cb` computes the metadata window using the **destination** namespace's geometry (`mbounce = bounce + nvme_l2b(dns, nlb)`). With ns1=512B/no-PI and ns2=1024B/`ms=8, pi=1`, the destination-side pointer runs far past the buffer → the DIF generate loop (`nvme_dif_pract_generate_dif_crc16`) writes out of bounds; and the OOB region is written into the destination disk's metadata by `nvme_copy_out_cb` → the guest reads it back → **in-band leak** (PIE/libc/heap addresses; ASLR is defeated in-band, no host-side information needed).
 
-**階段形態**（writeup 級描述，供防禦分析，不含 payload）：in-band leak → heap groom（`max_ioqpairs` 的 io_req array）→ 破壞 e1000 的 `PCIDevice.config_write` 函式指標（換成 `g_free@plt`，再 UAF-reclaim）→ `system()`。ThreatBook 實證：v11.1.0-rc3、**7/7 escapes**、ASAN-confirmed、TCG 可跑（不需 KVM）、單次開機、ASLR on。
+**Stage shape** (writeup-level description, for defensive analysis; no payload): in-band leak → heap groom (the io_req array of `max_ioqpairs`) → corrupt e1000's `PCIDevice.config_write` function pointer (swap it for `g_free@plt`, then UAF-reclaim) → `system()`. ThreatBook demonstration: v11.1.0-rc3, **7/7 escapes**, ASAN-confirmed, runs under TCG (no KVM needed), single boot, ASLR on.
 
-**Trigger config（非預設）**：兩個 `nvme-ns` 幾何錯配 + Host Behavior Support feature（`fid 0x16`，cdfe bit 2）→ `env/configs/` 需自建 victim config。**防禦意涵**：production 部署若強制一致幾何政策（單一 lbasz/PI），可結構性避免此類錯配——config discipline 是 patch 之外的結構性緩解。
+**Trigger config (non-default)**: two `nvme-ns` devices with mismatched geometry + the Host Behavior Support feature (`fid 0x16`, cdfe bit 2) → a victim config must be built in `env/configs/`. **Defense implication**: production deployments that enforce a uniform geometry policy (single lbasz/PI) structurally avoid this class of mismatch — config discipline is a structural mitigation beyond patching.
 
-**姊妹 chain（Icarus TOCTOU）**：COPY vs FORMAT NVM 的 race（`lbasz` 512→4096 跨 async bounce buffer 邊界），OOB 達 ~57 KB；fix series "fix format race" 2026-12-11 → 候補 chain 3b，與本鏈共用 NVMe 環境。
+**Sister chain (Icarus TOCTOU)**: a race between COPY and FORMAT NVM (`lbasz` 512→4096 across the async bounce-buffer boundary), OOB up to ~57 KB; fix series "fix format race" 2026-12-11 → candidate chain 3b, sharing the NVMe environment with this chain.
 
 ## Patch & Version Boundary Analysis
 
-- **引入點**：`d522aef88d42`（*hw/nvme: add cross namespace copy support*）。
-- **Fix commit**：`0b9935a847175c29ea794bbf42a79230fbf4031b`（2026-10-21）——copy 的來源/目的 lba size 一致性驗證，直接消滅跨 namespace 幾何錯配的前提。
-- **修補史**：較早的修補嘗試 patchew `20260728-fix-cross-ns-pract-v2`（Klaus Jensen，"fix cross-namespace copy dif buffer overflow"）→ 此 bug 花了兩輪才收斂，顯示初次修補不完整。
-- **無 CVE 的部署語意**：因 `.secure` boundary 排除 NVMe 類，**advisory/追蹤系統不會催促 backport** → distro 10.x/11.x stable 是否收錄 `0b9935a8` 不明，需查 qemu-stable round-ups。「patched」在實務部署中不可假設，邊界完全由 upstream commit 定義。
-- **本機驗證點（已確認，第一手實證）**：本機 `v11.1.0`（`84f07211`）**不含** `0b9935a8`（fix 日期 2026-10-21）→ `hw/nvme/ctrl.c:3177–3184` 的 `nvme_copy_corresp_pi_match()` 仍僅比對 `ms`/`pif`，缺 `sns->lbaf.ds == dns->lbaf.ds` 檢查，**本機 v11.1.0 對本鏈仍處於未修補狀態**。直接印證「升級至看似最新主線 release（v11.1.0）仍可能對無 CVE 的裝置漏洞保持暴露」→ unpatched side 可直接用本機 v11.1.0 build，不需另建 pre-fix build（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。
+- **Introduction point**: `d522aef88d42` (*hw/nvme: add cross namespace copy support*).
+- **Fix commit**: `0b9935a847175c29ea794bbf42a79230fbf4031b` (2026-10-21) — source/destination LBA size consistency check for copy, directly eliminating the premise of cross-namespace geometry mismatch.
+- **Patch history**: an earlier patch attempt, patchew `20260728-fix-cross-ns-pract-v2` (Klaus Jensen, "fix cross-namespace copy dif buffer overflow") → this bug took two rounds to converge, showing the first patch was incomplete.
+- **Deployment semantics of no-CVE**: because the `.secure` boundary excludes the NVMe class, **advisory/tracking systems will not push backports** → whether distro 10.x/11.x stable carries `0b9935a8` is unknown; check qemu-stable round-ups. "Patched" cannot be assumed in real deployments; the boundary is defined entirely by the upstream commit.
+- **Local verification point (confirmed, first-hand evidence)**: local `v11.1.0` (`84f07211`) does **not** contain `0b9935a8` (fix dated 2026-10-21) → `nvme_copy_corresp_pi_match()` at `hw/nvme/ctrl.c:3177–3184` still compares only `ms`/`pif`, missing the `sns->lbaf.ds == dns->lbaf.ds` check; **local v11.1.0 remains unpatched for this chain**. It directly illustrates that even the newest mainline release (`v11.1.0`) can still leave a deployment exposed to a no-CVE device bug → the unpatched side can use the local v11.1.0 build directly; no separate pre-fix build needed (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)).
 
 ## Defense-Layer Interaction Table
 
-| 防禦層 | 對本鏈的效果 | 機制層原因 |
+| Defense layer | Effect on this chain | Mechanism-level reason |
 | --- | --- | --- |
-| baseline | ✅ chain 成功（writeup 7/7，TCG、單次開機、ASLR on） | 無緩解 |
-| `-sandbox on,spawn=deny`（含 #4671 已知繞過） | ⚠️ **degrade：只斷尾段** | leak（metadata 回讀）與 heap 破壞階段不受 seccomp 影響；尾段 `system()` 落在 spawn=deny denylist → 擋在 exec 邊界。PoC 是否改走 #4671 路徑 → 實驗點 |
-| seccomp-strict | ⚠️ **degrade（同上 + 提權面縮減）** | exec 邊界外，in-band leak 與破壞階段完全可達 |
-| vnc-off | — n/a | leak 車輛是目的磁碟 metadata 的 in-band 回讀，非 VNC |
-| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade（實驗點）** | in-band leak 已提供 safe-linking 所需的 heap/PIE/libc 位址（ASLR 在鏈內就被打掉）；hijack 目標是 device struct 函式指標（`PCIDevice.config_write`）與 PLT，不是 malloc hook → ≥2.34 hook removal 不移除目標類。writeup 未載明 glibc 版本相依 → matrix 量測點 |
-| patched QEMU（≥ `0b9935a8`） | ✅ **block（根因修復）** | 來源/目的幾何一致性檢查消滅錯配前提。但**無 CVE = 無 advisory** → 部署面缺催促機制，backport 狀態不可假設 |
-| kernel IBPB（`vmscape=ibpb\|force`） | — n/a | predictor 狀態屏障，對 memory corruption 無作用 |
+| baseline | ✅ chain succeeds (writeup 7/7, TCG, single boot, ASLR on) | No mitigation |
+| `-sandbox on,spawn=deny` (incl. known #4671 bypass) | ⚠️ **degrade: cuts only the final stage** | The leak (metadata readback) and heap-corruption stages are unaffected by seccomp; the final `system()` falls in the spawn=deny denylist → blocked at the exec boundary. Whether the PoC can switch to the #4671 path → experiment point |
+| seccomp-strict | ⚠️ **degrade (same as above + reduced privilege-escalation surface)** | Outside the exec boundary, the in-band leak and corruption stages are fully reachable |
+| vnc-off | — n/a | The leak vehicle is in-band readback of the destination disk's metadata, not VNC |
+| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade (experiment point)** | The in-band leak already provides the heap/PIE/libc addresses safe-linking needs (ASLR is defeated within the chain itself); hijack targets are device-struct function pointers (`PCIDevice.config_write`) and the PLT, not malloc hooks → ≥2.34 hook removal does not remove the target class. The writeup does not document glibc version dependency → matrix measurement point |
+| patched QEMU (≥ `0b9935a8`) | ✅ **block (root-cause fix)** | The source/destination geometry consistency check eliminates the mismatch premise. But **no CVE = no advisory** → no deployment-side push mechanism; backport status cannot be assumed |
+| kernel IBPB (`vmscape=ibpb\|force`) | — n/a | Predictor state barrier; no effect on memory corruption |
 
 ## Open Questions / Verification Notes
 
-1. **本機 v11.1.0 原始碼實證**：已直接查核 `env/build/qemu-v11.1.0/src/hw/nvme/ctrl.c:3177–3184`，確認 `nvme_copy_corresp_pi_match()` 僅檢查 `ms`/`pif`，**尚未包含 `0b9935a8`（2026-10-21）的 `sns->lbaf.ds == dns->lbaf.ds` 檢查**（原漏洞引入於 `d522aef88d42`）。亦即本機 `v11.1.0` 對本鏈仍處於未修補狀態（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。
-2. **`0b9935a8` 的 stable/distro backport 狀態**：查 qemu-stable round-ups（無 CVE → advisory 不追）→ matrix 的「patched」欄定義。
-3. **Icarus TOCTOU 是否納入為 3b chain**：fix series 2026-12-11 尚未進 release → 若納入，是「未修補維度」的 live 樣本（`docs/research/00-overview.md` 候補清單）。
-4. **e1000 相依性**：hijack target 綁 e1000 函式指標 → device 剪裁防禦（移除 e1000）是否使 chain 改 target 或失效；CVE-2025-12464（e1000 loopback）修復後的目標可用性 → 防禦組合實驗。
-5. **victim config**：兩 nvme-ns 幾何錯配 + `fid 0x16` 進 `env/configs/`；n=10 重現 7/7 基準（單次開機、TCG 可跑 → harness 成本低）。
+1. **Local v11.1.0 source-level verification**: directly inspected `env/build/qemu-v11.1.0/src/hw/nvme/ctrl.c:3177–3184`, confirming `nvme_copy_corresp_pi_match()` checks only `ms`/`pif` and **does not yet include the `sns->lbaf.ds == dns->lbaf.ds` check from `0b9935a8` (2026-10-21)** (the bug was introduced by `d522aef88d42`). Local `v11.1.0` therefore remains unpatched for this chain (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)).
+2. **Stable/distro backport status of `0b9935a8`**: check qemu-stable round-ups (no CVE → advisories won't follow) → definition of the matrix's "patched" column.
+3. **Whether the Icarus TOCTOU becomes a 3b chain**: fix series not yet in a release as of 2026-12-11 → if included, it is a live specimen of the "unpatched" dimension (`docs/research/00-overview.md` candidate list).
+4. **e1000 dependency**: the hijack target is tied to an e1000 function pointer → does device-trimming defense (removing e1000) redirect or kill the chain; target availability after the CVE-2025-12464 (e1000 loopback) fix → combined-defense experiment.
+5. **Victim config**: two nvme-ns devices with mismatched geometry + `fid 0x16` into `env/configs/`; reproduce the 7/7 baseline at n=10 (single boot, runs under TCG → low harness cost).

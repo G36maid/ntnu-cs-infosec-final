@@ -2,47 +2,47 @@
 
 ## Metadata
 
-| 欄位 | 值 |
+| Field | Value |
 | --- | --- |
-| Source | Xchg Labs — *Escaping QEMU (EDU device)*（2026）：<https://xchglabs.com/blog/escaping-qemu.html>（writeup repo：<https://github.com/xchglabs/Qemu-guest-to-host>） |
-| CVE / advisory | **無 CVE** — EDU 屬 test-only device（`CONFIG_TEST_DEVICES`），在 QEMU security boundary 之外；以 GitLab issue + silent hardening 處理（GitLab #3852） |
-| Vulnerability class | Device-logic OOB DMA（guest 可將 DMA 導向 guest RAM 之外）→ memory-corruption chain |
-| Unpatched → patched 邊界 | **unpatched**：fix `abb4251`（2025-11）之前的主線，或任何含 `--enable-test-devices` 的自建 build（patch 前主線的預設狀態）；**patched**：commit `abb4251926753`（"hw/misc/edu: restrict dma access to dma buffer"，主線 `42f599172ae0` 的 stable cherry-pick）或其 distro backport |
-| Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6 周邊、05 §2/§6） |
-| 本機 v11.1.0 實證 | ✅ **已修補**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/misc/edu.c:106–161`，確認 `edu_check_range()` 已回傳 `bool` 並於呼叫端強制守衛 `pci_dma_read()` / `pci_dma_write()` —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started`（本機 v11.1.0 build 已驗證 `edu` device 存在） |
-| 負責 | G36maid |
+| Source | Xchg Labs — *Escaping QEMU (EDU device)* (2026): <https://xchglabs.com/blog/escaping-qemu.html> (writeup repo: <https://github.com/xchglabs/Qemu-guest-to-host>) |
+| CVE / advisory | **No CVE** — EDU is a test-only device (`CONFIG_TEST_DEVICES`), outside the QEMU security boundary; handled via a GitLab issue + silent hardening (GitLab #3852) |
+| Vulnerability class | Device-logic OOB DMA (guest can direct DMA outside guest RAM) → memory-corruption chain |
+| Unpatched → patched boundary | **Unpatched**: mainline before fix `abb4251` (2025-11), or any self-built build with `--enable-test-devices` (the default state of pre-patch mainline); **patched**: commit `abb4251926753` ("hw/misc/edu: restrict dma access to dma buffer", stable cherry-pick of mainline `42f599172ae0`) or its distro backport |
+| Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 6 peripherals, 05 §2/§6) |
+| Local v11.1.0 verification | ✅ **Patched**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/misc/edu.c:106–161` — confirmed `edu_check_range()` returns `bool` and callers hard-guard `pci_dma_read()` / `pci_dma_write()`. Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
+| Repro status | `not-started` (local v11.1.0 build verified the `edu` device exists) |
+| Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
 
-**裝置架構**：`hw/misc/edu.c` 是 QEMU 官方教學用 PCI device——設計目的是示範「如何寫一個 QEMU device」，提供 PCI BAR MMIO 暫存器、factorial 運算、DMA engine、interrupt 等教學功能。guest 透過 MMIO 程式化 DMA engine（指定來源／目的／長度後觸發），host 端由 QEMU 代表裝置執行 guest RAM ↔ 裝置 buffer 的搬移。
+**Device architecture**: `hw/misc/edu.c` is QEMU's official tutorial PCI device — designed to demonstrate "how to write a QEMU device"; it provides PCI BAR MMIO registers, a factorial operation, a DMA engine, interrupts, and other teaching features. The guest programs the DMA engine via MMIO (specifies source/destination/length, then triggers); on the host side QEMU performs guest RAM ↔ device-buffer moves on behalf of the device.
 
-**Root cause**：DMA 位址的範圍檢查函式 `edu_check_range` **只記錄（log）不中止（abort）**——檢查結果被忽略，guest 給定的 DMA 目標位址因此可落在 guest RAM 之外，成為對 QEMU process 位址空間的 OOB read/write 原語。放大器是 QEMU 的 in-process device model：裝置模擬與 QEMU 主體共用同一 heap 與位址空間，裝置層 OOB 直接等於 host 記憶體破壞。
+**Root cause**: the range-check function for DMA addresses, `edu_check_range`, **only logs, never aborts** — the check result is ignored, so a guest-supplied DMA target address can fall outside guest RAM, yielding an OOB read/write primitive over the QEMU process address space. The amplifier is QEMU's in-process device model: device emulation shares the same heap and address space as the QEMU core, so a device-layer OOB is directly host memory corruption.
 
-**階段形態**（概念層級，僅供防禦分析，不含 payload）：單一 bug、self-contained——OOB DMA 直接提供 host 位址空間的讀寫原語；writeup 展示經 heap grooming 把破壞導向 QEMU 內部 timer callback 結構，尾段為 QEMUTimer callback → `system()`（見 `docs/research/05-defenses-hardening.md` unknown #1）。刻意保留瑕疵、文件化程度高，作為五條 chain 的 floor。
+**Stage shape** (conceptual level, for defensive analysis only; no payload): single bug, self-contained — the OOB DMA directly provides host address-space read/write primitives. The writeup shows heap grooming steering the corruption into QEMU's internal timer callback structure, with the final stage being a QEMUTimer callback → `system()` (see `docs/research/05-defenses-hardening.md` unknown #1). The bug is deliberately retained and well documented; this chain is the simplest of the five.
 
 ## Patch & Version Boundary Analysis
 
-- **Fix commit**：`abb4251926753`（stable cherry-pick of 主線 `42f599172ae0`），"hw/misc/edu: restrict dma access to dma buffer" — 把 DMA 收斂到專屬 buffer，而非依賴 `edu_check_range` 的軟性檢查。
-- **時間線**：GitLab #3852 → 2025-11 silent hardening（無 CVE、無 security advisory）。
-- **邊界語意**：EDU 不隨 distro build 出貨（`CONFIG_TEST_DEVICES`），所以「patched」在實務上 = 自建主線版本 ≥ fix 或 cherry-pick 進我們釘版的 build；「unpatched」是 `--enable-test-devices` 自建 build 的預設狀態 → 這條 chain 的 patched/unpatched A/B 完全由我們自己控制。
-- **版本注意**：本機 v11.1.0（2026 年主線）已包含 2025-11 的 fix → unpatched side 必須另釘 fix 之前的 tag/commit（與 writeup 對齊後確認）。
+- **Fix commit**: `abb4251926753` (stable cherry-pick of mainline `42f599172ae0`), "hw/misc/edu: restrict dma access to dma buffer" — restricts DMA to a dedicated buffer instead of relying on the soft check in `edu_check_range`.
+- **Timeline**: GitLab #3852 → 2025-11 silent hardening (no CVE, no security advisory).
+- **Boundary semantics**: EDU is not shipped in distro builds (`CONFIG_TEST_DEVICES`), so "patched" in practice = a self-built mainline ≥ the fix, or the cherry-pick in our pinned build; "unpatched" is the default state of a `--enable-test-devices` self-built build → this chain's patched/unpatched A/B is entirely under our own control.
+- **Version note**: local v11.1.0 (2026 mainline) already contains the 2025-11 fix → the unpatched side must pin a pre-fix tag/commit separately (to be confirmed after aligning with the writeup).
 
 ## Defense-Layer Interaction Table
 
-| 防禦層 | 對本鏈的效果 | 機制層原因 |
+| Defense layer | Effect on this chain | Mechanism-level reason |
 | --- | --- | --- |
-| baseline | ✅ chain 成功（writeup 基準） | 無緩解；in-process device model 使 OOB DMA 直接作用於 QEMU heap |
-| `-sandbox on,spawn=deny`（含 #4671 已知繞過） | ⚠️ **degrade：只斷尾段** | OOB DMA／heap 破壞階段完全不受 seccomp 影響（bug 在 QEMU 自身記憶體內）；尾段 QEMUTimer callback → `system()` 需 `fork`/`execve`，落在 spawn=deny denylist 內 → 擋在 exec 邊界。**已知繞過**：QEMU #4671 — `execveat`/`setns`/`unshare`（non-zero arg0）不落入 clone-family 過濾；另有 oss-sec 2026-10-27 的 32-bit syscall 參數截斷通用繞過 → 是否真的擋住取決於 PoC 最終 syscall 形態；本鏈即 `docs/research/05-defenses-hardening.md` unknown #1 的實驗點 |
-| seccomp-strict（obsolete=deny + elevateprivileges=deny + spawn=deny + resourcecontrol=deny） | ⚠️ **degrade（同上，另縮提權面）** | 對尾段的阻斷同 spawn=deny；elevateprivileges=deny 額外封 setuid family/capset，限制 escape 後提權。記憶體破壞階段仍完全可達——seccomp 不檢查 QEMU 對自身 heap 的讀寫 |
-| vnc-off | — n/a | 本鏈 info-leak 不經 VNC（in-band heap／DMA 回讀）；關 VNC 不改變攻擊面 |
-| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade，原則上不擋** | ≥2.32 safe-linking 使 tcache/fastbin next 指標偽造需先有一次 heap leak（首次 free 進空 bin 會自洩 `pos>>12`，一次 UAF read 即恢復）；≥2.34 移除 `__malloc_hook`/`__free_hook` 迫使 pivot 到結構內函式指標——本鏈尾段目標本來就是 timer callback 函式指標，hook removal 不移除此類目標。Xchg writeup 的 glibc 版本相依性未見明載 → matrix 實驗點 |
-| patched QEMU（≥ `abb4251`） | ✅ **block（根因修復）** | DMA 收斂到專屬 buffer 後，guest 無法再指定 buffer 外位址 → 第一個原語消失。**per-bug**：只擋此 bug，同版本其他 device bug 不受影響 |
-| kernel IBPB（`vmscape=ibpb\|force`） | — n/a | IBPB 是 branch predictor 狀態屏障，對 memory corruption 無任何作用 |
+| baseline | ✅ chain succeeds (writeup baseline) | No mitigation; the in-process device model makes the OOB DMA act directly on the QEMU heap |
+| `-sandbox on,spawn=deny` (incl. known #4671 bypass) | ⚠️ **degrade: cuts only the final stage** | The OOB DMA / heap-corruption stages are entirely unaffected by seccomp (the bug lives inside QEMU's own memory); the final QEMUTimer callback → `system()` stage needs `fork`/`execve`, which falls in the spawn=deny denylist → blocked at the exec boundary. **Known bypass**: QEMU #4671 — `execveat`/`setns`/`unshare` (non-zero arg0) escape the clone-family filter; plus the oss-sec 2026-10-27 generic 32-bit syscall argument-truncation bypass → whether it truly blocks depends on the PoC's final syscall shape. This chain is the experiment point for `docs/research/05-defenses-hardening.md` unknown #1 |
+| seccomp-strict (obsolete=deny + elevateprivileges=deny + spawn=deny + resourcecontrol=deny) | ⚠️ **degrade (same as above, plus a reduced privilege-escalation surface)** | The final-stage blockage matches spawn=deny; elevateprivileges=deny additionally closes the setuid family/capset, limiting post-escape privilege escalation. The memory-corruption stage remains fully reachable — seccomp does not inspect QEMU's reads/writes of its own heap |
+| vnc-off | — n/a | This chain's info leak does not go through VNC (in-band heap/DMA readback); turning VNC off does not change the attack surface |
+| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade, not a block** | ≥2.32 safe-linking means tcache/fastbin next-pointer forgery requires a heap leak first (the first free into an empty bin self-leaks `pos>>12`; a single UAF read recovers it); ≥2.34 removes `__malloc_hook`/`__free_hook`, forcing a pivot to in-structure function pointers — this chain's final-stage target was already a timer callback function pointer, so hook removal does not remove that class of target. The Xchg writeup's glibc version dependency is not documented → matrix experiment point |
+| patched QEMU (≥ `abb4251`) | ✅ **block (root-cause fix)** | Once DMA is restricted to the dedicated buffer, the guest can no longer specify addresses outside it → the first primitive disappears. **Per-bug**: blocks only this bug; other device bugs in the same version are unaffected |
+| kernel IBPB (`vmscape=ibpb\|force`) | — n/a | IBPB is a branch-predictor state barrier; it has no effect on memory corruption |
 
 ## Open Questions / Verification Notes
 
-1. **spawn=deny 是否擋住 QEMUTimer callback → `system()` 尾段**（`docs/research/05-defenses-hardening.md` unknown #1）？n=10 下量測 blocked/degraded 比例；確認 PoC 是否改走 #4671 的 `execveat` 路徑或 32-bit 截斷繞過。
-2. **本機 v11.1.0 原始碼實證（已驗證）**：已直接查核 `env/build/qemu-v11.1.0/src/hw/misc/edu.c:106–161`，確認 `edu_check_range()` 已回傳 `bool` 並於呼叫端強制守衛 `pci_dma_read()` / `pci_dma_write()`（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。unpatched 對照需另建 pre-`abb4251` build（啟用 `--enable-test-devices`）。
-3. namespaces/SELinux 是擋住 reverse shell 還是只限制它（`docs/research/05-defenses-hardening.md` unknown #4）→ 防禦表擴充 sVirt 列時補實驗。
-4. 成功判準：host 端執行 attacker-controlled command（proposal Demo）；每個 run 記錄 QEMU commit / glibc 版本 / 防禦 config / guest image hash / run id（AGENTS.md 實驗紀律）。
+1. **Does spawn=deny block the QEMUTimer callback → `system()` final stage** (`docs/research/05-defenses-hardening.md` unknown #1)? Measure blocked/degraded ratios at n=10; check whether the PoC switches to #4671's `execveat` path or the 32-bit truncation bypass.
+2. **Local v11.1.0 source-level verification (done)**: directly inspected `env/build/qemu-v11.1.0/src/hw/misc/edu.c:106–161`, confirming `edu_check_range()` returns `bool` and callers hard-guard `pci_dma_read()` / `pci_dma_write()` (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)). The unpatched contrast requires a separate pre-`abb4251` build (with `--enable-test-devices`).
+3. Do namespaces/SELinux block the reverse shell or merely constrain it (`docs/research/05-defenses-hardening.md` unknown #4) → add an sVirt row to the defense table after experiments.
+4. Success criterion: attacker-controlled command executed on the host side (proposal Demo); each run records QEMU commit / glibc version / defense config / guest image hash / run id (AGENTS.md experiment discipline).

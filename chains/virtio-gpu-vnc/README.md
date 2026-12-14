@@ -2,52 +2,52 @@
 
 ## Metadata
 
-| 欄位 | 值 |
+| Field | Value |
 | --- | --- |
-| Source | Calif — *QEMU and UTM Escape*（MAD Bugs，AI-assisted audit，2026-04-28），ZDI-CAN-27578。Writeup：<https://calif.io/research/qemu>；公開 exploit（~1500 行 C）：<https://github.com/califio/publications/blob/main/MADBugs/qemu/exploit.c> |
-| CVE / advisory | **CVE-2026-3886**（CVSS 6.5）；ZDI 協調披露（fix merged 2026-03-17，隨 QEMU 11.0.0 於 2026-04-21 公開，writeup 2026-04-28） |
-| Vulnerability class | 32-bit integer overflow → 512-byte pixman allocation vs ~4 GB 邏輯尺寸 → OOB write（`transfer_to_host_2d`）+ OOB read（`set_scanout` → **VNC readback**） |
-| Unpatched → patched 邊界 | **unpatched**：全部 **10.x**（含 10.0.2 / UTM）— fix **未 backport 到任何 10.x**；**patched**：≥ **QEMU 11.0.0**（2026-04-21），commits `c035d5ea` + `2a886bd` |
-| Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 1、03 §1/§4/§5、05 §0） |
-| 本機 v11.1.0 實證 | ✅ **已修補（vs 10.x 全線未修補）**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/display/virtio-gpu.c:230–298`，確認 `calc_image_hostmem()` 已全面提升為 `uint64_t` 並加入 `size > UINT32_MAX` 檔衛（`c035d5ea`），失敗直接 `goto end` 拒絕資源建立 —— 對照 10.x（含 10.0.2）仍是 32-bit `int`/`uint32_t` 乘法靜默溢位、未 backport —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started`（本機 v11.1.0 = patched side，可先驗證「擋住」；unpatched side 用 10.0.x） |
-| 負責 | G36maid |
+| Source | Calif — *QEMU and UTM Escape* (MAD Bugs, AI-assisted audit, 2026-04-28), ZDI-CAN-27578. Writeup: <https://calif.io/research/qemu>; public exploit (~1500 lines of C): <https://github.com/califio/publications/blob/main/MADBugs/qemu/exploit.c> |
+| CVE / advisory | **CVE-2026-3886** (CVSS 6.5); ZDI coordinated disclosure (fix merged 2026-03-17, published with QEMU 11.0.0 on 2026-04-21, writeup 2026-04-28) |
+| Vulnerability class | 32-bit integer overflow → 512-byte pixman allocation vs ~4 GB logical size → OOB write (`transfer_to_host_2d`) + OOB read (`set_scanout` → **VNC readback**) |
+| Unpatched → patched boundary | **Unpatched**: all of **10.x** (incl. 10.0.2 / UTM) — the fix was **not backported to any 10.x**; **patched**: ≥ **QEMU 11.0.0** (2026-04-21), commits `c035d5ea` + `2a886bd` |
+| Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 1, 03 §1/§4/§5, 05 §0) |
+| Local v11.1.0 verification | ✅ **Patched (vs all of 10.x unpatched)**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/display/virtio-gpu.c:230–298` — `calc_image_hostmem()` is fully widened to `uint64_t` and gained the `size > UINT32_MAX` guard (`c035d5ea`); on failure it goes straight to `goto end`, refusing resource creation — while 10.x (incl. 10.0.2) still performs silent 32-bit `int`/`uint32_t` multiplication, with no backport. Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
+| Repro status | `not-started` (local v11.1.0 = patched side, can first verify "blocked"; unpatched side uses 10.0.x) |
+| Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
 
-**裝置架構**：`hw/display/virtio-gpu.c` 的 2D resource model——guest 建立 resource（width/height/format）→ host 以 `calc_image_hostmem()` 計算 host 端 pixman 配置大小 → `transfer_to_host_2d` 把 guest 資料填入 host surface → `set_scanout` 把 surface 綁到掃描輸出，顯示後端（含 VNC server）依 surface 幾何序列化 framebuffer。
+**Device architecture**: the 2D resource model of `hw/display/virtio-gpu.c` — the guest creates a resource (width/height/format) → the host computes the host-side pixman allocation size with `calc_image_hostmem()` → `transfer_to_host_2d` fills the host surface with guest data → `set_scanout` binds the surface to a scanout, and the display backend (including the VNC server) serializes the framebuffer according to the surface geometry.
 
-**Root cause**：`calc_image_hostmem()` 內的 32-bit integer overflow——guest 給定極大維度時 hostmem 計算繞回 → pixman 只配置 512 bytes，但 `res->width` 保留 ~4 GB 邏輯值 → 後續依資源幾何進行的拷貝/掃描沿錯誤的（過大的）stride 存取遠超配置的 buffer。
+**Root cause**: a 32-bit integer overflow inside `calc_image_hostmem()` — with guest-supplied extreme dimensions the hostmem computation wraps → pixman allocates only 512 bytes, but `res->width` retains the ~4 GB logical value → subsequent copies/scanouts driven by the resource geometry stride past the allocated buffer along the wrong (oversized) stride.
 
-**兩個方向的原語**：
+**Primitives in two directions**:
 
-1. `transfer_to_host_2d` → OOB **write**（guest → host heap）；
-2. `set_scanout` → OOB **read**，且讀出的資料經 VNC server 直接當像素序列化給 client → **VNC 是 info-leak 車輛**：guest 經 SLIRP 連 `10.0.2.2:5900` 送 `FramebufferUpdateRequest`，host heap 以原始像素位元組回傳。`docs/research/02-industry-writeups.md` 指出這是首個以 VNC 作為 leak 車輛的公開 QEMU escape（對照：OtterSec virtio-snd 的 in-band leak、舊 SLIRP ICMP leak）。
+1. `transfer_to_host_2d` → OOB **write** (guest → host heap);
+2. `set_scanout` → OOB **read**, and the data read out is serialized straight to the client as pixels by the VNC server → **VNC is the info-leak vehicle**: the guest connects via SLIRP to `10.0.2.2:5900` and sends a `FramebufferUpdateRequest`; the host heap is returned as raw pixel bytes. `docs/research/02-industry-writeups.md` notes this is the first public QEMU escape to use VNC as a leak vehicle (contrast: OtterSec virtio-snd's in-band leak, the old SLIRP ICMP leak).
 
-**部署面差異**：VNC 在 headless 部署（Proxmox/libvirt/OpenStack）預設開啟；UTM 預設關閉 → 同一 bug 的實際暴露面因平台而異。結果：QEMU 10.0.2 / macOS arm64 完整 guest→host code exec（Calculator demo）；UTM 同受影響（maintainer 回應見 UTM#7695）。
+**Deployment-surface difference**: VNC is enabled by default in headless deployments (Proxmox/libvirt/OpenStack); UTM disables it by default → the practical exposure of the same bug varies by platform. Result: full guest→host code execution on QEMU 10.0.2 / macOS arm64 (Calculator demo); UTM is also affected (maintainer response in UTM#7695).
 
 ## Patch & Version Boundary Analysis
 
-- **Fix commits**：`c035d5ea`（2026-03-11 authored、03-17 merged）+ `2a886bd`，隨 **QEMU 11.0.0**（2026-04-21）出貨。
-- **未 backport 到任何 10.x**（`docs/research/03-cves-advisories-2025-2026.md` §4：recurring 2026 pattern——fix 只進 mainline；UTM 等 downstream 綁 10.0.2 持續暴露）→ 本鏈是五條中版本界線最明確的 patched/unpatched A/B：10.0.x vs 11.0.0+，同 codebase 主線、邊界官方明確。
-- **Disclosure 時間線**：ZDI 協調 → fix 2026-03-17 → 11.0.0 發布日 2026-04-21 公開 → writeup 04-28 → 完整 WRITEUP.md 2026-09-25。
+- **Fix commits**: `c035d5ea` (authored 2026-03-11, merged 03-17) + `2a886bd`, shipped with **QEMU 11.0.0** (2026-04-21).
+- **Not backported to any 10.x** (`docs/research/03-cves-advisories-2025-2026.md` §4: recurring 2026 pattern — the fix lands only in mainline; downstreams such as UTM stay pinned to 10.0.2 and remain exposed) → this chain has the cleanest version boundary of the five for patched/unpatched A/B: 10.0.x vs 11.0.0+, same mainline codebase, officially explicit boundary.
+- **Disclosure timeline**: ZDI coordinated → fix 2026-03-17 → published on 11.0.0's release day 2026-04-21 → writeup 04-28 → full WRITEUP.md 2026-09-25.
 
 ## Defense-Layer Interaction Table
 
-| 防禦層 | 對本鏈的效果 | 機制層原因 |
+| Defense layer | Effect on this chain | Mechanism-level reason |
 | --- | --- | --- |
-| baseline | ✅ chain 成功（10.0.2 + VNC on 實證） | 無緩解 |
-| `-sandbox on,spawn=deny`（含 #4671 已知繞過） | ⚠️ **degrade：只斷尾段** | OOB write 與 VNC leak 階段不受 seccomp 影響；尾段 host code exec（macOS demo 為啟動程式級的 exec）落在 spawn=deny denylist → 擋在 exec 邊界，但攻擊者仍保有 host heap 讀寫原語。#4671 繞過視 PoC 形態 |
-| seccomp-strict | ⚠️ **degrade（同上 + 提權面縮減）** | exec 邊界外，破壞與 leak 階段完全可達 |
-| vnc-off | ✅ **degrade（本鏈的關鍵非修補防禦）** | 關 VNC 移除 OOB read 的序列化出口 → leak 階段斷，chain 端到端失效（write primitive 仍在，但無 leak 支撐的 heap exploit 幾乎不可行）。**surface-elimination 防禦的教科書案例：擋的是「利用條件」而非根因**——patched 前的 build 上 `c035d5ea` 類 OOB write 本身仍在。部署語意：VNC 預設開啟的平台（Proxmox/libvirt/OpenStack headless）實際暴露 ≠ UTM（預設關） |
-| glibc hardening ≥2.32 / ≥2.34 | — 實驗點（**macOS 目標不適用 glibc**） | writeup 主 demo 在 macOS arm64（libmalloc，非 glibc）→ glibc 硬化對本鏈的效果未見於文獻；matrix 補 Linux build 的 glibc A/B |
-| patched QEMU | ✅ **block（≥11.0.0）** | hostmem 計算修正消滅根因。**10.x 永遠 unpatched**（無 backport）→ unpatched side 可直接用 10.0.x，不必回溯老 commit |
-| kernel IBPB（`vmscape=ibpb\|force`） | — n/a | predictor 狀態屏障，對 memory corruption 無作用 |
+| baseline | ✅ chain succeeds (demonstrated on 10.0.2 + VNC on) | No mitigation |
+| `-sandbox on,spawn=deny` (incl. known #4671 bypass) | ⚠️ **degrade: cuts only the final stage** | The OOB write and VNC leak stages are unaffected by seccomp; the final host code-exec stage (the macOS demo is launcher-level exec) falls in the spawn=deny denylist → blocked at the exec boundary, but the attacker keeps host heap read/write primitives. #4671 bypass depends on the PoC's shape |
+| seccomp-strict | ⚠️ **degrade (same as above + reduced privilege-escalation surface)** | Outside the exec boundary, the corruption and leak stages are fully reachable |
+| vnc-off | ✅ **degrade (this chain's key non-patch defense)** | Turning VNC off removes the serialization outlet of the OOB read → the leak stage breaks and the chain fails end-to-end (the write primitive remains, but a heap exploit without a leak to support it is nearly infeasible). **Textbook case of surface-elimination defense: it blocks the exploitation condition, not the root cause** — on pre-patch builds the `c035d5ea`-class OOB write itself still exists. Deployment semantics: platforms with VNC on by default (Proxmox/libvirt/OpenStack headless) are practically exposed ≠ UTM (off by default) |
+| glibc hardening ≥2.32 / ≥2.34 | — experiment point (**macOS target does not use glibc**) | The writeup's main demo is on macOS arm64 (libmalloc, not glibc) → the effect of glibc hardening on this chain is undocumented; the matrix adds a glibc A/B on a Linux build |
+| patched QEMU | ✅ **block (≥11.0.0)** | The hostmem computation fix removes the root cause. **10.x remains unpatched forever** (no backport) → the unpatched side can use 10.0.x directly; no need to dig up an old commit |
+| kernel IBPB (`vmscape=ibpb\|force`) | — n/a | Predictor state barrier; no effect on memory corruption |
 
 ## Open Questions / Verification Notes
 
-1. **vnc-off 實證**：確認 leak 斷點位置、是否存在替代 leak 車輛（writeup 只示範 VNC 路徑）→ n=10 量測 blocked/degraded。
-2. **Linux build 的 glibc A/B**（2.27 vs 2.35）：writeup 未覆蓋 Linux heap 面 → matrix 自產數據。
-3. **`2a886bd` companion commit 的具體內容**：survey 未詳述 → 查 QEMU git 補進 report。
-4. **headless 環境重現配置**（現有 README：host Xvfb 已裝）+ VNC over SLIRP 的網路配置 → 進 `env/configs/`。
-5. **本機 v11.1.0 原始碼實證（已驗證）**：已直接查核 `env/build/qemu-v11.1.0/src/hw/display/virtio-gpu.c:230–298`，確認 `calc_image_hostmem()` 已全面提升為 `uint64_t` 並加入 `size > UINT32_MAX` 檢查（`c035d5ea`），失敗直接 `goto end` 拒絕資源建立（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。10.x 全線未 backport。
+1. **vnc-off verification**: locate the leak break point and check for alternative leak vehicles (the writeup only demonstrates the VNC path) → measure blocked/degraded at n=10.
+2. **glibc A/B on a Linux build** (2.27 vs 2.35): the writeup does not cover the Linux heap surface → matrix produces its own data.
+3. **Specific content of companion commit `2a886bd`**: not detailed in the survey → check QEMU git and fold into the report.
+4. **Headless reproduction config** (existing README: host Xvfb installed) + the VNC-over-SLIRP network setup → into `env/configs/`.
+5. **Local v11.1.0 source-level verification (done)**: directly inspected `env/build/qemu-v11.1.0/src/hw/display/virtio-gpu.c:230–298`, confirming `calc_image_hostmem()` is fully widened to `uint64_t` and gained the `size > UINT32_MAX` check (`c035d5ea`); on failure it goes straight to `goto end`, refusing resource creation (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)). No 10.x backport exists.

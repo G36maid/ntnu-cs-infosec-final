@@ -2,55 +2,55 @@
 
 ## Metadata
 
-| 欄位 | 值 |
+| Field | Value |
 | --- | --- |
-| Source | OtterSec（Hrvoje Mišetić）— *From virtio-snd 0-day to hypervisor escape*（2026-03-17）：<https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/>；exploit code 公開（target：QEMU commit `ece408818d27` + glibc 2.43） |
-| CVE / advisory | **CVE-2026-3196**（integer overflow / unbounded alloc，PCM_INFO）+ **CVE-2026-3195**（`virtio_snd_pcm_in_cb` OOB write；CVE-2024-7730 incomplete fix 的後續）；前身 **CVE-2024-7730**（同一 callback，fuzzing 發現，GitLab #2427） |
-| Vulnerability class | Integer underflow → under-allocation → uncontrolled heap OOB write（ALSA backend 下 ~4096 bytes）→ heap-exploitation chain |
-| Unpatched → patched 邊界 | **CVE-2024-7730**：patched ≥ QEMU **9.1.0**（commit `98e77e3dd8dd`，2024-07）；**CVE-2026-3195/3196**：2026-03 同週兩個 commits 修復（Manos Pitsidianakis）：`bcb53328aa70023f1405fade4e253e7f77567261` + `7994203bb1b83a6604f3ab00fe9598909bb66164`，CVE 紀錄 2026-06-19 發布，affected **8.2.0–10.2.1** |
-| Analysis status | ✅ 文獻級分析完成（grounded：docs/research/02 item 6、03 §1/§3、05 §0/§2/§6） |
-| 本機 v11.1.0 實證 | ✅ **已修補**：`env/build/qemu-v11.1.0/src/`（QEMU `84f07211`）直接查核 `hw/audio/virtio-snd.c:1275–1292`，確認雙 commit 的兩道守衛（`max_size <= sizeof(virtio_snd_pcm_status)` 下溢阻斷 + `MIN(to_read, max_size - buffer->size)` 寫入上限）皆已存在 —— 逐行比對詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started`（本機 v11.1.0 build 已驗證 `virtio-snd-pci` ok；v11.1.0 屬 patched side） |
-| 負責 | G36maid |
+| Source | OtterSec (Hrvoje Mišetić) — *From virtio-snd 0-day to hypervisor escape* (2026-03-17): <https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/>; exploit code is public (target: QEMU commit `ece408818d27` + glibc 2.43) |
+| CVE / advisory | **CVE-2026-3196** (integer overflow / unbounded alloc, PCM_INFO) + **CVE-2026-3195** (`virtio_snd_pcm_in_cb` OOB write; the follow-up to the incomplete fix of CVE-2024-7730); predecessor **CVE-2024-7730** (same callback, found by fuzzing, GitLab #2427) |
+| Vulnerability class | Integer underflow → under-allocation → uncontrolled heap OOB write (~4096 bytes under the ALSA backend) → heap-exploitation chain |
+| Unpatched → patched boundary | **CVE-2024-7730**: patched ≥ QEMU **9.1.0** (commit `98e77e3dd8dd`, 2024-07); **CVE-2026-3195/3196**: fixed the same week in 2026-03 by two commits (Manos Pitsidianakis): `bcb53328aa70023f1405fade4e253e7f77567261` + `7994203bb1b83a6604f3ab00fe9598909bb66164`; CVE record published 2026-06-19, affected **8.2.0–10.2.1** |
+| Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 6, 03 §1/§3, 05 §0/§2/§6) |
+| Local v11.1.0 verification | ✅ **Patched**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/audio/virtio-snd.c:1275–1292` — both guards from the two commits are present (the `max_size <= sizeof(virtio_snd_pcm_status)` underflow block + the `MIN(to_read, max_size - buffer->size)` write cap). Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
+| Repro status | `not-started` (local v11.1.0 build verified `virtio-snd-pci` ok; v11.1.0 is on the patched side) |
+| Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
 
-**裝置架構**：`hw/audio/virtio-snd.c` 實作 VIRTIO Sound spec——stream 管理（PCM_INFO 等 control 訊息）+ RX/TX virtqueue 的 PCM 傳輸。host 端 callback（`virtio_snd_pcm_in_cb` / out_cb）在 guest iov buffer 與 host audio backend（ALSA/PulseAudio…）之間搬移音訊資料（`AUD_read`/`AUD_write`）。
+**Device architecture**: `hw/audio/virtio-snd.c` implements the VIRTIO Sound spec — stream management (control messages such as PCM_INFO) plus PCM transfer over the RX/TX virtqueues. Host-side callbacks (`virtio_snd_pcm_in_cb` / out_cb) move audio data between the guest iov buffer and the host audio backend (ALSA/PulseAudio…) via `AUD_read`/`AUD_write`.
 
-**Root cause（`docs/research/02-industry-writeups.md` item 6：三個互補尺寸不一致）**：
+**Root cause (`docs/research/02-industry-writeups.md` item 6: three complementary size inconsistencies)**:
 
-1. `virtio_snd_handle_rx_xfer()` 的 size 計算 integer underflow → buffer under-allocation；
-2. `virtio_snd_pcm_in_cb()` 未檢查 iov 是否塞得進 data buffer（max_size mismatch）→ ≤8-byte 小幅 OOB；
-3. `AUD_read()` 的 size 參數缺少上限 → 任意長度 OOB write（ALSA backend 下 ~4096 bytes）。
+1. The size computation in `virtio_snd_handle_rx_xfer()` integer-underflows → buffer under-allocation;
+2. `virtio_snd_pcm_in_cb()` never checks whether the iov fits into the data buffer (max_size mismatch) → small OOB of ≤8 bytes;
+3. `AUD_read()`'s size parameter has no upper bound → arbitrary-length OOB write (~4096 bytes under the ALSA backend).
 
-組合語意：小幅 OOB 供定位/洩漏、無上限 OOB write 提供不受控 heap corruption 原語。**根因共性**：guest-controlled size 與 host-allocated buffer 的邊界檢查分散多層（queue 處理 → callback → backend 呼叫），任何一層漏檢即破口；且 CVE-2024-7730（同一 in_cb）2024 年修過一次但被判定 incomplete、2026 年同位置回歸 → 顯示此裝置 bounds-check 修補歷史的脆弱性。
+Combined semantics: the small OOB serves positioning/leaking; the unbounded OOB write provides an uncontrolled heap-corruption primitive. **Common root pattern**: boundary checks between guest-controlled sizes and host-allocated buffers are spread across layers (queue handling → callback → backend call), and a miss in any one layer is a breach; moreover CVE-2024-7730 (same in_cb) was patched in 2024, judged incomplete, and regressed at the same spot in 2026 → two patching rounds at one bounds check, the first incomplete.
 
-**階段形態**（概念層級，供防禦分析）：in-band heap manipulation → leak → 控制裝置結構內函式指標（`VirtQueue.handle_output`）→ `system()`。exploit code 公開，重現重點在把 trigger 條件（guest kernel/config、virtio queue 參數）對齊 writeup。
+**Stage shape** (conceptual level, for defensive analysis): in-band heap manipulation → leak → control of a function pointer inside a device structure (`VirtQueue.handle_output`) → `system()`. Exploit code is public; reproduction focuses on aligning the trigger conditions (guest kernel/config, virtio queue parameters) with the writeup.
 
 ## Patch & Version Boundary Analysis
 
-- **CVE-2024-7730**：commit `98e77e3dd8dd` "virtio-snd: add max size bounds check in input cb"（2024-07），隨 **QEMU 9.1.0** 出貨；由 fuzzing 發現（Zheyu Ma，GitLab #2427）。
-- **CVE-2026-3195/3196**：OtterSec 披露同週由 QEMU 修復（2 commits，2026-03，Manos Pitsidianakis）：`bcb53328aa70023f1405fade4e253e7f77567261`（*virtio-snd: fix max_size bounds check in input cb*）+ `7994203bb1b83a6604f3ab00fe9598909bb66164`（*virtio-snd: tighten read amount in in_cb*）；本機 `v11.1.0` `hw/audio/virtio-snd.c:1275–1292` 已實證包含兩道守衛（詳見 [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)）。CVE 紀錄 2026-06-19 發布，affected 8.2.0–10.2.1。
-- **Matrix 邊界語意（兩層，不可混淆）**：
-  - ≥ 9.1.0 → 擋 7730 類；
-  - ≥ 2026-03 fix pair → 才擋 OtterSec chain 本體。
-  - 依 affected range（8.2.0–10.2.1），**9.1.0–10.2.1 對 2026 bug pair 仍 vulnerable** → 重現 OtterSec chain 的 unpatched side 應釘在 2026-03 fix 之前（如 writeup 的 `ece408818d27`），而「patched」build 必須晚於 2026-03 fix，不能只取 ≥9.1.0，否則會得出「已修但仍可打」的偽結論。
+- **CVE-2024-7730**: commit `98e77e3dd8dd` "virtio-snd: add max size bounds check in input cb" (2024-07), shipped with **QEMU 9.1.0**; found by fuzzing (Zheyu Ma, GitLab #2427).
+- **CVE-2026-3195/3196**: disclosed by OtterSec, fixed by QEMU the same week (2 commits, 2026-03, Manos Pitsidianakis): `bcb53328aa70023f1405fade4e253e7f77567261` (*virtio-snd: fix max_size bounds check in input cb*) + `7994203bb1b83a6604f3ab00fe9598909bb66164` (*virtio-snd: tighten read amount in in_cb*); local `v11.1.0` `hw/audio/virtio-snd.c:1275–1292` verified to contain both guards (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)). CVE record published 2026-06-19, affected 8.2.0–10.2.1.
+- **Matrix boundary semantics (two layers, do not conflate)**:
+  - ≥ 9.1.0 → blocks the 7730 class;
+  - ≥ the 2026-03 fix pair → only then blocks the OtterSec chain proper.
+  - Per the affected range (8.2.0–10.2.1), **9.1.0–10.2.1 remain vulnerable to the 2026 bug pair** → the unpatched side for reproducing the OtterSec chain should be pinned before the 2026-03 fixes (e.g. the writeup's `ece408818d27`), and the "patched" build must postdate the 2026-03 fixes — not merely ≥9.1.0, or you reach the false conclusion "already fixed yet still exploitable".
 
 ## Defense-Layer Interaction Table
 
-| 防禦層 | 對本鏈的效果 | 機制層原因 |
+| Defense layer | Effect on this chain | Mechanism-level reason |
 | --- | --- | --- |
-| baseline | ✅ chain 成功（writeup 在 `ece408818d27` + glibc 2.43 實證） | 無緩解 |
-| `-sandbox on,spawn=deny`（含 #4671 已知繞過） | ⚠️ **degrade：只斷尾段** | heap 破壞/leak 階段不受 seccomp 影響；尾段 `system()`（fork+execve）落在 spawn=deny denylist → 擋在 exec 邊界。PoC 是否可改走 #4671 `execveat` 路徑／32-bit 截斷繞過 → 實驗點 |
-| seccomp-strict | ⚠️ **degrade（同上 + 提權面縮減）** | exec 邊界外，記憶體破壞階段完全可達；elevateprivileges=deny 只限制 escape 後動作 |
-| vnc-off | — n/a | leak 是 in-band heap，非 VNC 車輛 |
-| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade；已實證不擋** | OtterSec exploit 在 **glibc 2.43**（含 safe-linking + hook removal）上成功：≥2.32 safe-linking 靠 heap leak 滿足（in-band leak 即可）；≥2.34 hook removal 無關緊要——hijack 目標是裝置結構函式指標（`VirtQueue.handle_output`），不是 malloc hook。→ 本鏈是 `docs/research/05-defenses-hardening.md` unknown #2（端到端斷 vs 只多一步 leak）的直接量測對象：對比 2.27 / 2.32 / 2.35 的成功率與步驟數 |
-| patched QEMU | ✅ **block（per-bug，分兩層）** | ≥9.1.0 擋 7730 類；≥2026-03 fix 擋 OtterSec 類。版本釘錯層級會得到錯誤的 matrix 結論（見上節） |
-| kernel IBPB（`vmscape=ibpb\|force`） | — n/a | predictor 狀態屏障，對 memory corruption 無作用 |
+| baseline | ✅ chain succeeds (writeup demonstrated on `ece408818d27` + glibc 2.43) | No mitigation |
+| `-sandbox on,spawn=deny` (incl. known #4671 bypass) | ⚠️ **degrade: cuts only the final stage** | The heap-corruption/leak stages are unaffected by seccomp; the final `system()` (fork+execve) falls in the spawn=deny denylist → blocked at the exec boundary. Whether the PoC can be reworked to the #4671 `execveat` path / 32-bit truncation bypass → experiment point |
+| seccomp-strict | ⚠️ **degrade (same as above + reduced privilege-escalation surface)** | Outside the exec boundary the memory-corruption stage is fully reachable; elevateprivileges=deny only limits post-escape actions |
+| vnc-off | — n/a | The leak is in-band heap, not VNC-borne |
+| glibc hardening ≥2.32 / ≥2.34 | ⚠️ **degrade; empirically not a block** | The OtterSec exploit succeeded on **glibc 2.43** (safe-linking + hook removal included): ≥2.32 safe-linking is satisfied by a heap leak (the in-band leak suffices); ≥2.34 hook removal is irrelevant — the hijack target is a device-structure function pointer (`VirtQueue.handle_output`), not a malloc hook. → This chain is the direct measurement subject of `docs/research/05-defenses-hardening.md` unknown #2 (end-to-end break vs one extra leak step): compare success rates and step counts across 2.27 / 2.32 / 2.35 |
+| patched QEMU | ✅ **block (per-bug, two layers)** | ≥9.1.0 blocks the 7730 class; ≥2026-03 fixes block the OtterSec class. Pinning the wrong version layer yields a wrong matrix conclusion (see the section above) |
+| kernel IBPB (`vmscape=ibpb\|force`) | — n/a | Predictor state barrier; no effect on memory corruption |
 
 ## Open Questions / Verification Notes
 
-1. **glibc 矩陣**（2.27 / 2.32 / 2.35）：端到端斷掉、還是只多一次 leak（`docs/research/05-defenses-hardening.md` unknown #2）？n=10 量測成功率退化曲線。
-2. **audio backend 相依**：~4096-byte OOB 是 ALSA backend 數字 → env/ 需釘 backend；本機若無 ALSA，其他 backend 的 OOB 長度/可行性需先量測。
-3. **9.1.0 build 對 2026 pair 的實測**：以 affected range 推論仍 vulnerable → 用 9.1.0 build 實際驗證，把推論變證據。
-4. **trigger 對齊**：guest kernel/config、virtio queue 參數（現有 README notes）；exploit 為公開程式碼，對齊時只調環境不寫新攻擊碼（repo 紅線）。
+1. **glibc matrix** (2.27 / 2.32 / 2.35): end-to-end break, or just one extra leak step (`docs/research/05-defenses-hardening.md` unknown #2)? Measure the success-rate degradation curve at n=10.
+2. **Audio backend dependency**: the ~4096-byte OOB figure is for the ALSA backend → env/ must pin the backend; if ALSA is unavailable locally, the OOB length/feasibility under other backends must be measured first.
+3. **9.1.0 build vs the 2026 pair**: the affected range implies still vulnerable → validate on a 9.1.0 build to turn inference into evidence.
+4. **Trigger alignment**: guest kernel/config, virtio queue parameters (see existing README notes); the exploit is public code — alignment adjusts environment only, no new attack code (repo red line).
