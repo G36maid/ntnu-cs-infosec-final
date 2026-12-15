@@ -25,21 +25,24 @@ EFFECT_CODES = {
     EFFECT_PARTIAL: 1,
     EFFECT_INEFFECTIVE: 2,
     EFFECT_NOT_APPLICABLE: 3,
+    "pending": 4,
 }
 
-EFFECT_COLORS = ["#2e7d32", "#f9a825", "#c62828", "#8d9aa5"]
-EFFECT_TEXT_COLORS = ["#ffffff", "#1a1a1a", "#ffffff", "#1a1a1a"]
+EFFECT_COLORS = ["#2e7d32", "#f9a825", "#c62828", "#8d9aa5", "#ffffff"]
+EFFECT_TEXT_COLORS = ["#ffffff", "#1a1a1a", "#ffffff", "#1a1a1a", "#8d9aa5"]
 EFFECT_SHORT = {
     EFFECT_BLOCKED: "blocked",
     EFFECT_PARTIAL: "partial",
     EFFECT_INEFFECTIVE: "ineffective",
     EFFECT_NOT_APPLICABLE: "n/a",
+    "pending": "$\\bigcirc$",
 }
 EFFECT_LEGEND = {
     EFFECT_BLOCKED: "blocked — defense stops the chain",
     EFFECT_PARTIAL: "partial-bypass-risk — constrains part of the chain; documented bypasses",
     EFFECT_INEFFECTIVE: "ineffective — defense does not stop this attack class",
     EFFECT_NOT_APPLICABLE: "not-applicable — defense has no surface in this chain",
+    "pending": "pending — planned cell, unmeasured (glibc axis)",
 }
 
 FIGURE_WIDTH = 12.4
@@ -48,11 +51,18 @@ DPI = 200
 
 
 def build_grid(rows: list[dict]) -> list[list[int]]:
-    lookup = {(row["chain"], row["config"]): row["defense_effect"] for row in rows}
-    return [
-        [EFFECT_CODES[lookup[(chain.chain_id, defense.defense_id)]] for defense in DEFENSES]
-        for chain in CHAINS
-    ]
+    lookup = {(row["chain"], row["config"]): row for row in rows}
+    grid = []
+    for chain in CHAINS:
+        row_codes = []
+        for defense in DEFENSES:
+            row = lookup[(chain.chain_id, defense.defense_id)]
+            if row["status"] == "pending":
+                row_codes.append(EFFECT_CODES["pending"])
+            else:
+                row_codes.append(EFFECT_CODES[row["defense_effect"]])
+        grid.append(row_codes)
+    return grid
 
 
 def render(matrix_path: Path, out_dir: Path) -> list[Path]:
@@ -61,7 +71,7 @@ def render(matrix_path: Path, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT))
-    image = ax.imshow(grid, cmap=ListedColormap(EFFECT_COLORS), vmin=-0.5, vmax=3.5, aspect="auto")
+    image = ax.imshow(grid, cmap=ListedColormap(EFFECT_COLORS), vmin=-0.5, vmax=4.5, aspect="auto")
 
     ax.set_xticks(range(len(DEFENSES)))
     ax.set_xticklabels([defense.defense_id for defense in DEFENSES], fontsize=10)
@@ -110,7 +120,7 @@ def render(matrix_path: Path, out_dir: Path) -> list[Path]:
     fig.text(
         0.005,
         0.005,
-        "Evidence-grounded boundaries (literature/patch/host-verified) from docs/research/05 and chains/*/README.md; live reproduction runs pending.",
+        "Defense effects combine measured outcomes (18 cells, 2026-12-15, n=10 runs each) with literature-evidence cells; see the report's measured-results section.",
         fontsize=7.5,
         color="#555555",
         ha="left",
