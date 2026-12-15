@@ -1,0 +1,60 @@
+\section{背景}\label{sec:background}
+
+\subsection{QEMU/KVM 架構與攻擊面}
+
+在標準的 KVM 部署中,虛擬化被拆成兩層:KVM(核心模組;Kivity 等人,OLS 2007\cite{kvm07})負責 vCPU 執行、記憶體虛擬化與 VMEXIT 處理;QEMU(userspace 行程)負責裝置模擬、guest 生命週期與 I/O 後端。執行 guest 程式碼時,vCPU 運行於核心/硬體虛擬化模式;guest 對 I/O 埠、MMIO 或裝置暫存器的存取會觸發 VMEXIT,將控制權交回 QEMU 的裝置模擬程式碼。此架構定義了攻擊面:\textbf{guest 發出的每一筆 MMIO/PIO/DMA 交易,都是餵給 QEMU 宿主機行程的輸入}。
+
+兩個結構性事實放大了這個攻擊面。第一,QEMU 將所有 guest 記憶體映射進自身的位址空間——這既是裝置模擬效率的基礎,也是 VMSCAPE 得以把 guest 記憶體當作 FLUSH+RELOAD 重載緩衝區的結構性前提\cite{vmscape26}。第二,QEMU 的官方安全文件明確只將「虛擬化使用情境」(KVM 搭配 pc/q35/microvm 機型)劃為安全邊界;TCG 全系統模擬下的裝置模擬弱點\textbf{不}被視為安全性弱點,且同一份文件指出 seccomp sandbox 只能縮小宿主機核心的攻擊面,無法約束逃逸者在 QEMU 記憶體內的行為\cite{qemusecurity,qemuspectre18}。這樣的邊界界定直接決定了我們防禦矩陣的語義。
+
+裝置模擬的歷史弱點類別高度集中:MMIO/PIO 處理常式缺少長度/範圍驗證(EDU 裝置的 \texttt{edu\_check\_range} 對越界存取只記錄日誌而不中止\cite{xchg26,edufix});virtio 佇列參數缺少驗證(佇列大小;\texttt{used\_elems} 在 packed/IN\_ORDER 下的溢位\cite{cve50626});DMA 重入(CVE-2024-3446 家族,其後 QEMU 加入 guarded BH 輔助函式);跨裝置/跨 namespace 的幾何參數不一致(NVMe Copy 的來源/目的地 LBA 大小不符\cite{nvmedef4173});以及解析/顯示路徑中的整數溢位(virtio-gpu 的 \texttt{calc\_image\_hostmem}\cite{madbugs})。fuzzing 文獻(第~\ref{sec:related} 節)顯示這些類別可以被自動挖掘,且同類弱點在修補後反覆重現——這正是「防禦必須按類別、而非按單一弱點來評估」的實證基礎。
+
+\subsection{glibc 堆積強化的演進}
+
+源自 QEMU 裝置弱點的堆積溢位最終通常落在 glibc 堆積上,因此 glibc 版本實際上是任何逃逸攻擊鏈的相依軸:
+
+\begin{itemize}
+  \item \textbf{glibc 2.26}:導入 tcache(且無任何驗證)——最容易被利用的時期。
+  \item \textbf{glibc 2.29}:tcache \texttt{key} 雙重釋放絆線與 unsorted-bin 一致性檢查。
+  \item \textbf{glibc 2.32}:safe-linking——tcache/fastbin 的 \texttt{next} 指標以 \texttt{PROTECT\_PTR}(高位半部的位置性 XOR)混淆,且必須 16 位元組對齊;偽造中毒指標需要一次堆積洩漏(而第一次 free 會自我洩漏 \texttt{pos>>12},因此單次 UAF 讀取即可恢復可利用性)\cite{safelinking}。
+  \item \textbf{glibc 2.34}:\texttt{tcache\_key} 改為每行程隨機值;\texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook} 被移除——經典的寫入目標消失,利用者必須轉向 FSOP/GOT/exit handlers\cite{glibc234}。
+\end{itemize}
+
+文獻值證實這些強化是「提高門檻」而非「擋下」:OtterSec 公開的 virtio-snd 攻擊鏈在 glibc 2.43 上成功,而該版本已包含上述所有強化\cite{ottersec26}。此點在防禦矩陣中以「$\triangle$」標記呈現(第~\ref{sec:matrix} 節)。
+
+\subsection{分支預測器隔離模型}
+
+Spectre-BTI(CVE-2017-5715)污染分支目標緩衝區(BTB),誘使受害者的間接分支推測執行到攻擊者選定的 gadget\cite{spectre19}。硬體與軟體緩解措施構成一個隔離模型(後續被證明不完整):
+
+\begin{itemize}
+  \item \textbf{eIBRS / AutoIBRS}:BTB 項目按 user/supervisor 特權網域標記,在硬體層阻擋跨特權的目標注入。
+  \item \textbf{IBPB}:清除預測器狀態的屏障指令;部署於上下文切換以及特定緩解模式(Retbleed/SRSO)的 VMEXIT 路徑上。
+  \item \textbf{STIBP}:隔離 SMT 兄弟執行緒之間的預測器影響。
+  \item \textbf{BHB 清除 / BHI\_DIS\_S}:在 user$\rightarrow$kernel 進入點清除分支歷史緩衝區(BHB),以對應 BHI 攻擊\cite{bhi22}。
+  \item \textbf{Retpoline}:在編譯期以 ret 為基礎的序列取代間接分支,避開 BTB。
+\end{itemize}
+
+VMSCAPE 的核心洞見(詳見第~\ref{sec:vmscape} 節)是:此模型把 hypervisor 與 VM 各視為單一網域,但 x86 實際上存在四個保護網域——宿主機 supervisor(HS)、宿主機 user(HU)、guest supervisor(GS)、guest user(GU);其中 \textbf{GU $\rightarrow$ HU} 的缺口(guest userspace 攻擊宿主機上的 QEMU 行程)不被任何既有緩解措施涵蓋\cite{vmscape26}。
+
+\section{相關工作}\label{sec:related}
+
+\subsection{學術 fuzzer 與漏洞挖掘}
+
+虛擬裝置 fuzzing 已成為 QEMU 裝置 CVE 的主要上游來源:VDF\cite{vdf17} 在 18 個 QEMU 裝置上產生千次規模的當機;HYPER-CUBE\cite{hypercube20} 在數分鐘內重新發現 VENOM 並找到 54 個弱點;NYX\cite{nyx21} 以快照 fuzzing 找到 44 個弱點;V-Shuttle\cite{vshuttle21} 以訊息語義約束擴展 fuzzing;Morphuzz\cite{morphuzz22} 以可分解的輸入空間規格 fuzzing 33 個裝置,並被整合進 QEMU 的 OSS-Fuzz;ViDeZZo\cite{videzzo23} 以依賴感知的變異器涵蓋 28 個裝置;Truman\cite{truman25} 從作業系統驅動程式推導裝置行為模型(54 個新弱點、6 個 CVE);HyperPill\cite{hyperpill24}(傑出論文)透過硬體虛擬化介面驅動快照 fuzzing,找到 26 個弱點(QEMU 11);HyperMirage\cite{hypermirage26} 直接改寫 vCPU 架構狀態,涵蓋 KVM/Xen 介面攻擊面。相對地,VirtFuzz\cite{virtfuzz24} 則以 virtio 作為通道攻擊 guest 核心子系統。
+
+與本專案最直接相關的是 Breaking Isolation\cite{cda26}(NDSS 2026):首個針對跨網域攻擊(隔離較弱、由 guest 控制、可自宿主機側存取的 guest 記憶體)的系統性分類法與自動化攻擊鏈合成,並在 QEMU/VirtualBox 的 15 個真實弱點上完成實證驗證——它與本專案的重現矩陣目標重疊度最高。這批工作共同構成「以 fuzzing 作為防禦」:在需要執行期防禦之前先以修補消滅弱點;但它們的威脅模型皆不包含側通道,因此微架構類別完全超出其所能觸及的範圍。
+
+\subsection{業界端對端逃逸 writeup(技術報告)}
+
+除本專案的五條錨定攻擊鏈(第~\ref{sec:chains} 節)之外,完整的教學級逃逸 writeup 構成一條清晰的演化線:3D Red Pill(BH Asia 2020,QEMU 4.x virtio 裝置)\cite{redpill20} 是早期的完整 virtio 逃逸;BIT-M 的三部曲——Timekiller(virtio-crypto 非同步時脈競態)\cite{timekiller24}、DMAKiller(繞過 DMA 重映射防護)\cite{dmakiller24}、DarkKiller(以 virtio-net 越界(OOB)讀 $+$ virtio-snd OOB 達成的黑箱逃逸)\cite{darkkiller25}——確立了教科書式的洩漏$\rightarrow$AAR$\rightarrow$AAW$\rightarrow$程式碼執行攻擊鏈結構;Icarus 的 NVMe COPY $\times$ FORMAT NVM TOCTOU\cite{icarus26} 與 cyberstan 的 CXL mailbox 攻擊鏈\cite{cyberstan26} 則是「無 CVE」類別的代表(第~\ref{sec:related} 節)。Pwn2Own 系列的 hypervisor 類別目標多為 VirtualBox/VMware/ESXi\cite{zdi24,starlabs25,reverse25};Google CVR 的 Fuzzy Escape\cite{googlefuzzy25} 涵蓋 canokey 與 VirtualBox SVGA。這些 writeup 共同證實:2026 年的 QEMU 逃逸已進入工業化的「單一弱點 $\rightarrow$ 完整攻擊鏈」階段。
+
+\subsection{2025--2026 年的 CVE 情勢}
+
+本專案的調查(\texttt{docs/research/03-cves-advisories-2025-2026.md})完整整理了 2025--2026 年的 46 個 QEMU/KVM CVE,其中 9 個有高置信度屬於逃逸類別:QEMU 側有 CVE-2026-93834(9pfs 競態 $\rightarrow$ UAF $\rightarrow$ 任意宿主機檔案讀寫)\cite{cve93834}、CVE-2026-3886(virtio-gpu/MADBugs)\cite{madbugs},以及無 CVE 編號的 NVMe DIF/PRACT\cite{nvmedef4173}、Icarus NVMe TOCTOU\cite{icarus26} 與 QEMUtiny/CXL\cite{qemutiny26};核心側有 Januscape CVE-2026-53359(存在 16 年之久的 KVM/x86 shadow MMU UAF)\cite{januscape}、其同源弱點 CVE-2026-46113、ITScape CVE-2026-46316(KVM/arm64 vGIC-ITS 參照計數競態,首個公開揭露的 arm64 逃逸)\cite{itscape},以及 Vghost CVE-2026-74580(vhost IOTLB $\rightarrow$ 宿主機核心 RW $\rightarrow$ QEMU 堆積逃逸)\cite{vghost26}。
+
+三個情勢層級的觀察塑造了本專案的資料來源策略。第一,2025 年是逃逸類 CVE 相對沉寂的一年(多為 DoS/資訊洩漏),而 2026 年逃逸酬載明顯轉向核心(KVM/vhost)。第二,QEMU 的 CVE 通道正在收窄:自 2026-06 起所有回報改走 GitLab 機密 issue 並拒絕任意禁運期(embargo)\cite{qemusecproc};自 2026-12 起 CVE 適格性綁定 \texttt{.secure} 旗標(只有 KVM/Xen/Nitro 加速器算「secure」;TCG/HVF 與 NVMe/CXL 類別的發現被排除)\cite{boundary26}——因此 2026 年最完整的 QEMU 逃逸(Icarus、DIF/PRACT、QEMUtiny)全部\textbf{沒有 CVE},追蹤逃逸情勢必須依靠 GitLab issue 與 oss-security 而非 NVD。第三,下游修補出現回移植(backport)缺口:virtio-gpu 修補 \texttt{c035d5ea} 僅落於 11.0.0,未回移植到任何 10.x stable\cite{madbugs},使下游(例如基於 QEMU 10.0.2 的 UTM)在修補發布後仍持續暴露。此外,2026-09 的「Bugpocalypse」部落格文章記錄了 LLM 驅動的回報洪流與新的回報上限(每位回報者每週 $\le$5 件)\cite{bugpocalypse}。
+
+\subsection{防禦文獻與評估缺口}
+
+防禦文獻可分為三類。(1) \textbf{執行期過濾}:Nioh-PT 以 11 條虛擬 I/O 規則、$\le$8\% 的開銷擋下 4 個真實裝置 CVE(含 VENOM)\cite{nioh23};FWinst 依情境限制模擬器可執行的指令\cite{fwinst20};Nexen 按裝置對 hypervisor 進行切片\cite{nexen17};Quarantine 將易受攻擊的驅動程式隔離在使用者層級切片中\cite{quarantine23};Delegated virtualization 分離控制平面與資料平面\cite{delegav23}。(2) \textbf{架構性縮減}:行程外後端(virtiofsd\cite{virtiofsd}、passt\cite{passt25}、vhost-user/VDUSE)把解析器移出 QEMU 行程;Rust VMM 陣營以 Firecracker\cite{firecracker20} 為代表——AWS Lambda/Fargate 背後的生產級 Rust microVM VMM,實證了「保留 KVM、把 QEMU 換成最小化行程」足以支撐多租戶 serverless 工作負載——連同 crosvm\cite{crosvm} 與 Cloud Hypervisor,與 Kata/GKE Sandbox\cite{gkesandbox} 一同縮小 TCB;SoK\cite{civ24} 指出驅動程式隔離框架仍存在大量區隔介面弱點;輕量裝置模型另見 Greens\cite{greens25}(seL4 上的 Rust+vhost,程式碼行數自 2.5M 降至 11.5K)——該成果是學士論文層級的初步工程證據,而生產級 Rust VMM 的安全效益主要建立在 Firecracker\cite{firecracker20} 等部署文獻之上(其 2026 年的真實入侵案例見第~\ref{sec:discussion} 節)。(3) \textbf{微架構緩解措施評估}:僅見於攻擊論文自身的緩解措施章節(如 VMSCAPE §9\cite{vmscape26})。
+
+三類文獻的共同點是:\textbf{沒有任何一類沿著「公開揭露的逃逸攻擊鏈 $\times$ 已部署防禦組態」的軸線做系統性量測}:survey 明確排除緩解措施\cite{pek13,sgandurra16,patil19};防禦評估論文各只涵蓋少數 CVE;架構類論文只提供定性論證。我們的矩陣(第~\ref{sec:matrix} 節)正是定位在這個缺口上。

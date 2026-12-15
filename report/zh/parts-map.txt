@@ -1,0 +1,36 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{pifont}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+\usepackage{xurl}
+
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\newcommand{\pmark}{$\triangle$}
+\newcommand{\tmark}{$\bigcirc$}
+\newcommand{\na}{--}
+
+\title{Guest-to-Host Escapes in QEMU/KVM:\\Reproduce, Measure, Defend}
+\author{G16: Shao-Chien Chou, Yu-Lun Hsu, Jen-Hao Lu, Yung-Chieh Chung (G36maid), SOFIA\\
+National Taiwan Normal University, CSIE}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The guest/host isolation boundary of a hypervisor is the security foundation of cloud and NFV infrastructures. In 2026, multiple complete QEMU/KVM guest-to-host escape chains were publicly disclosed, spanning two attack classes: memory corruption in device emulation (the EDU device's out-of-bounds DMA, the virtio-snd heap overflow, the NVMe Copy DIF/PRACT cross-namespace out-of-bounds access, and the virtio-gpu integer overflow paired with a VNC information leak), and microarchitectural side channels (VMSCAPE, CVE-2025-40300). Meanwhile, deployment-side defenses have accumulated layer by layer: the QEMU \texttt{-sandbox} seccomp filter, VNC deactivation, glibc heap hardening (safe-linking, hook removal), per-bug upstream patches, and the Linux kernel's IBPB-on-exit-to-userspace mitigation. Yet the literature has consistently lacked a systematic attack $\times$ defense evidence matrix---no published work measures ``which deployed defenses actually stop which escape chains.''
+
+This report addresses that evaluation gap and makes four contributions. (1) It builds a mechanism-level classification of the five publicly disclosed 2026 chains with per-chain patch boundary analysis, pinning down each chain's root cause, patching commits, introduction versions, and CVE eligibility differences. (2) It constructs a defense-coverage matrix grounded in literature evidence, covering five chains plus two kernel-side negative controls (Januscape, ITScape) $\times$ six defense layers, with every cell the literature cannot answer pre-registered as an experimental measurement target of this project. (3) It derives in full why VMSCAPE can cross the guest/host boundary---the incomplete branch predictor isolation model (the guest user $\rightarrow$ host user gap)---argues that userspace sandboxing and microarchitectural leakage are orthogonal defenses, and completes a configuration-level verification of the kernel-side mitigation (IBPB before exit to userspace) on our own AMD Zen 4 host. (4) It establishes a reproducible methodology: pinned QEMU builds with source-traceable records, a defense-configuration taxonomy, a uv-automated harness with outcome classification, and a strict three-tier evidence discipline (literature values / host configuration verification / defense boundary derivation), containing no experimental numbers that were not actually obtained by execution. All analyzed targets are public, already-patched research; experiments are planned only in our own test environment.
+\end{abstract}
+
+\noindent\textbf{Keywords}: QEMU/KVM; guest-to-host escape; attack $\times$ defense matrix; seccomp; glibc heap hardening; branch predictor isolation; VMSCAPE
+
+\tableofcontents
+\newpage
+

@@ -1,0 +1,42 @@
+\section{緒論}
+
+\subsection{動機:虛擬化邊界\emph{就是}雲端的安全邊界}
+
+Hypervisor(虛擬機器監視器)的 guest-to-host 隔離(虛擬機器逃逸到宿主機的防線)是多租戶雲端、NFV 與桌面虛擬化的安全基礎:一旦 guest 能在宿主機的 QEMU 行程內執行任意程式碼,所有共置工作負載的隔離模型便隨之崩潰。2026 年出現了罕見的「完整逃逸鏈集中爆發」:在裝置模擬路線上,有 Xchg Labs 的 EDU 裝置逃逸\cite{xchg26}、OtterSec 的 virtio-snd 堆積溢位逃逸\cite{ottersec26}、ThreatBook 的 NVMe Copy DIF/PRACT 跨 namespace 攻擊鏈\cite{nvmedef4173},以及 Calif 的 virtio-gpu 整數溢位結合 VNC 資訊洩漏的攻擊鏈\cite{madbugs};在微架構路線上,則有 ETH Zurich 的 VMSCAPE\cite{vmscape26}——首個由未修改的 KVM guest 對未修改的 QEMU 宿主機行程執行 Spectre-BTI 洩漏的端對端攻擊,論文實測外洩宿主機記憶體內容的速度為 154~B/s(並展示了竊取磁碟加密金鑰)\cite{vmscape26}。
+
+面對這波攻擊,防禦措施也持續累積:QEMU 自 2.11 起內建模組化的 seccomp sandbox\cite{qemuseccompsrc};發行版與管理工具部署 sVirt/namespace/cgroup 限制\cite{libvirtsvirt};glibc 自 2.29 起逐步加入 tcache key、safe-linking(2.32)與移除 hook(2.34)等堆積強化\cite{safelinking,glibc234};Linux 核心則於 2025 年 9 月合入 VMSCAPE 緩解措施(退出至 userspace 前執行 IBPB)\cite{kernelvmscape}。防禦措施不少——但\textbf{沒有任何證據表回答「這些防禦開啟之後,究竟擋住了哪些類別的逃逸」}。
+
+\subsection{防禦評估缺口}
+
+既有文獻在「攻擊」與「防禦」兩端都很成熟,但中間的評估環節卻是空的:
+
+\begin{itemize}
+  \item 虛擬化安全調查(survey)系統性地整理攻擊面與攻擊分類\cite{pek13,sgandurra16,patil19},但明言「通用緩解措施不在範圍內」——攻擊 $\times$ 防禦成效表超出其範疇。
+  \item 防禦論文各自只針對\textbf{單一}防禦、\textbf{少數}弱點做評估:Nioh-PT 的 I/O 序列過濾針對 4 個裝置 CVE\cite{nioh23};FWinst 針對少數模擬器 CVE\cite{fwinst20};VMSCAPE 論文自身的緩解措施評估只涵蓋微架構緩解措施對單一攻擊的效果\cite{vmscape26}。
+  \item 架構類防禦(行程外裝置後端、Rust VMM、microVM)有大量工程文件與論文(Firecracker\cite{firecracker20}、virtiofsd\cite{virtiofsd}、passt\cite{passt25}、crosvm\cite{crosvm}、GKE Sandbox\cite{gkesandbox}),但沒有任何「以公開揭露的逃逸攻擊鏈為基準」的成效量測。
+\end{itemize}
+
+截至 2026-12 的檢索(檢索詞列表見本專案的調查筆記 \texttt{docs/research/05-defenses-hardening.md}),我們沒有找到任何已發表的工作系統性地量測「哪些已部署的防禦擋住哪些已揭露的 QEMU 逃逸攻擊鏈」。這就是本專案的核心缺口主張。
+
+\subsection{研究問題}
+
+\begin{itemize}
+  \item \textbf{RQ1}:已揭露的 2026 年逃逸攻擊鏈,能否在釘版(commit)的可控環境中端對端重現?其可靠度如何(每條攻擊鏈 $n=10$)?
+  \item \textbf{RQ2}:哪些已部署的防禦擋住哪些攻擊鏈?(攻擊鏈 $\times$ \{\texttt{-sandbox},嚴格 seccomp 設定檔、關閉 VNC、glibc 版本、已修補/未修補 QEMU、核心 IBPB\})
+  \item \textbf{RQ3}:VMSCAPE 為何能跨越 guest/host 邊界——分支預測器隔離模型的缺口在哪裡——以及為何 userspace 層級的防禦對它無效?
+\end{itemize}
+
+撰寫當下(2026-12-15),所有攻擊鏈的重現狀態皆為 \texttt{not-started};因此本報告針對 RQ1 提出\textbf{方法論與重現計畫}(第~\ref{sec:method} 節);針對 RQ2 提出\textbf{文獻證據矩陣與預先登錄的實驗目標}(第~\ref{sec:matrix} 節);針對 RQ3 提出\textbf{完整機制分析與宿主機組態層級驗證}(第~\ref{sec:vmscape} 節)。所有量化數值皆明確標示為文獻值(見第~\ref{sec:method} 節的三級證據紀律)。
+
+\subsection{貢獻}
+
+\begin{enumerate}
+  \item \textbf{逃逸類別與修補邊界分類}:五條攻擊鏈的機制摘要、根因定位、修補 commit 與引入點(版本)、CVE 適格性,以及一項架構比較——「弱點所在位置決定防禦所在位置」(第~\ref{sec:chains} 節)。
+  \item \textbf{文獻證據防禦矩陣}:5 條攻擊鏈 $+$ 2 個核心側負面對照組(Januscape\cite{januscape}、ITScape\cite{itscape})$\times$ 6 層防禦,每一格皆標註證據來源或標記為待量測;負面對照組支撐「防禦邊界 $=$ 弱點位置」的結論(第~\ref{sec:matrix} 節)。
+  \item \textbf{VMSCAPE 的完整機制推導}(RQ3):保護網域列舉、既有緩解措施為何未涵蓋宿主機 user 網域、訓練/反訓練與驅逐集的機制性角色、154~B/s 的意義、seccomp 正交性論證,以及在本機 Zen 4 機器(7800X3D)上對核心 IBPB 緩解措施所做的組態層級驗證(第~\ref{sec:vmscape} 節)。
+  \item \textbf{可重現的方法論與完整性框架}:釘版建置(build-info)的溯源紀錄、防禦組態分類法、uv harness 與結果分類、三級證據紀律,以及倫理邊界(第~\ref{sec:method} 節)。
+\end{enumerate}
+
+\subsection{報告結構}
+
+第~\ref{sec:background} 節提供背景:QEMU/KVM 架構與攻擊面、glibc 堆積強化的演進,以及分支預測器隔離模型。第~\ref{sec:related} 節系統性地回顧學術 fuzzer/漏洞利用文獻、2025--2026 年的 CVE 情勢,以及防禦文獻。第~\ref{sec:method} 節說明方法論與完整性框架。第~\ref{sec:chains} 節逐鏈分析逃逸類別與修補邊界。第~\ref{sec:matrix} 節提出攻擊 $\times$ 防禦證據矩陣(RQ2)。第~\ref{sec:vmscape} 節深入剖析 VMSCAPE 機制(RQ3)。第~\ref{sec:discussion} 節總結討論(包含現實世界的爆炸半徑(影響範圍)與 2026 年雲端隔離事件)、限制、倫理與結論。

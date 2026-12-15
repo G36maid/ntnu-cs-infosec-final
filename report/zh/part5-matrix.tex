@@ -1,0 +1,124 @@
+\section{攻擊類型 $\times$ 防禦層證據矩陣(RQ2)}\label{sec:matrix}
+
+\subsection{建構方法與完整性聲明}
+
+表~\ref{tab:matrix} 中的每一格都屬於兩種之一:(a) \textbf{文獻證據格}——由所引文獻(Tier A/C)的機制事實與實證結果填入;(b) \textbf{預先登錄的空格($\bigcirc$)}——文獻無法回答、正是本專案實驗要量測的目標。本專案自身的執行尚未開始(\texttt{matrix.csv} 中的格為文獻與宿主機組態層級的證據;尚未執行任何 run),因此\textbf{沒有任何一格含有自產資料}。此矩陣具有雙重角色:現在是防禦邊界的證據表,待實驗完成後則成為量測結果表。表~\ref{tab:matrix} 的五條錨點鏈列以圖~\ref{fig:defense-matrix} 視覺化呈現。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{l c c c c c c}
+\toprule
+攻擊鏈(弱點位置) & \shortstack{\\\texttt{-sandbox}\\預設集} & \shortstack{seccomp\\嚴格設定檔} & \shortstack{VNC\\關閉} & \shortstack{glibc\\$\ge$2.32/2.34} & \shortstack{QEMU\\已修補} & \shortstack{kernel\\IBPB-on-exit} \\
+\midrule
+edu-device (QEMU) & \xmark & \pmark & \na & \xmark & \cmark\,$^{a}$ & \na \\
+virtio-snd (QEMU) & \xmark & \pmark & \na & \pmark\,$^{b}$ & \cmark\,$^{c}$ & \na \\
+nvme-dif (QEMU) & \xmark & \pmark & \na & \tmark\,$^{d}$ & \cmark\,$^{e}$ & \na \\
+virtio-gpu-VNC (QEMU) & \xmark & \pmark & \cmark\,$^{f}$ & \tmark\,$^{d}$ & \pmark\,$^{g}$ & \na \\
+VMSCAPE(微架構) & \xmark & \xmark & \na & \na & \xmark\,$^{h}$ & \cmark\,$^{i}$ \\
+\midrule
+\multicolumn{7}{l}{\textit{負面對照組(弱點位於宿主機 kernel;預期所有 QEMU 層防禦皆無效):}} \\
+Januscape (KVM/x86) & \xmark & \xmark & \na & \na & \xmark & \na \\
+ITScape (KVM/arm64) & \xmark & \xmark & \na & \na & \xmark & \na \\
+\bottomrule
+\end{tabular}
+\caption{攻擊 $\times$ 防禦證據矩陣(文獻證據版,2026-12-15)。圖例:\cmark\ $=$ 文獻確認可阻擋;\xmark\ $=$ 文獻確認無法阻擋;\pmark\ $=$ 有條件/部分阻擋;\tmark\ $=$ 預先登錄、待量測(本專案實驗目標);\na\ $=$ 不適用。各格證據:(a) 修補 \texttt{abb4251} 限制 DMA 範圍\cite{edufix};(b) 堆積強化提高門檻,但公開攻擊鏈在 glibc 2.43 上已可成功\cite{ottersec26};(c) 9.1.0 的初始修補針對 CVE-2024-7730 但不完整;CVE-2026-3195(影響 8.2.0--10.2.1)於 2026-03 補齊\cite{osv7730,cve3195,ottersec26};(d) 文獻未標記 glibc 相依性;為實驗目標;(e) \texttt{0b9935a8}\cite{nvme4173fix};(f) VNC 是該攻擊鏈唯一的外洩向量,停用即斷鏈\cite{madbugs};推廣為裝置/服務移除;(g) 該修補僅落於 11.0.0,未回移植至 10.x——10.x 部署上「已修補」不成立\cite{madbugs};(h) 弱點不是 QEMU 的 bug,QEMU 版本無關\cite{vmscape26};(i) kernel 在退出至 userspace 前執行 IBPB(\texttt{vmscape} 緩解措施),見 \ref{sec:vmscape} 節\cite{kernelvmscape}。}
+\label{tab:matrix}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/defense_matrix.pdf}
+\caption{攻擊 $\times$ 防禦覆蓋矩陣視覺化(由 \texttt{analysis plot} 自 \texttt{results/matrix.csv} 產生;對應表~\ref{tab:matrix} 的五條錨點鏈列;負面對照組 Januscape/ITScape 僅見於表~\ref{tab:matrix}):五條已公開揭露的 2026 escape 攻擊鏈(edu-device、virtio-snd、nvme-dif、virtio-gpu-vnc、vmscape)對上七種防禦組態(\texttt{baseline}、\texttt{sandbox}、\texttt{seccomp-strict}、\texttt{vnc-off}、\texttt{glibc-pinned}、\texttt{patched}、\texttt{vmscape-ibpb})。儲存格顏色編碼防禦效果:blocked / partial(有條件阻擋,含已記錄的繞過)/ ineffective / n/a;每一格皆為文獻或宿主機組態層級的證據,重現執行尚待進行。矩陣顯示:沒有任何單一防禦層能覆蓋所有攻擊鏈——防禦邊界由弱點所在的層決定。}
+\label{fig:defense-matrix}
+\end{figure}
+
+\subsection{逐欄判讀}
+
+\textbf{\texttt{-sandbox}(預設集)}:七條攻擊鏈皆 \xmark。QEMU 官方文件指出 seccomp 只是縮小宿主機 kernel 的攻擊面,並不約束逃逸者在 QEMU 自身記憶體內的行為\cite{qemusecurity}——記憶體破壞攻擊的破壞階段完全落在 seccomp 視野之外;微架構外洩則從頭到尾不經過系統呼叫。預設集甚至不擋 \texttt{execve},因此各攻擊鏈最終在宿主機上執行命令的階段也不受影響。
+
+\textbf{seccomp 嚴格設定檔($\triangle$)}:\texttt{spawn=deny} 原則上可以切斷所有裝置鏈共用的「timer 回呼 $\rightarrow$ \texttt{system()}」執行階段,因此本欄四條裝置鏈標為 \pmark(部分/有條件)。但兩筆已記錄的繞過使實際阻擋能力存疑:GitLab \#4671 的 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 落入未過濾路徑\cite{gitlab4671},以及經由 32 位元參數截斷的通用黑名單繞過\cite{osssec32bit}。文獻能證明的是「設計意圖」;\textbf{「嚴格設定檔是否真的擋下各攻擊鏈的執行階段」正是本專案的實驗問題}(預先登錄問題 Q1,見 \ref{sec:matrix} 節末)。
+
+\textbf{VNC 關閉(裝置/服務移除)}:唯一針對 virtio-gpu-VNC 鏈有效的格(\cmark)——該鏈的外洩向量是 QEMU 自己的 VNC 伺服器,writeup(技術報告)明言該鏈需要啟用 VNC\cite{madbugs}。推廣規則:\textbf{從組態中移除裝置/服務是最強的已部署防禦}(攻擊面直接消失),代價是功能縮減。VNC-off 對其他攻擊鏈不適用。
+
+\textbf{glibc $\ge$2.32/2.34}:edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構,繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標,但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻,不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為預先登錄的量測格(\tmark)。
+
+\textbf{QEMU 已修補}:四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251};virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列;nvme-dif $=$ \texttt{0b9935a8};virtio-gpu 僅在 11.0.0 且\textbf{未回移植至 10.x}(故在 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ µarch 防禦),這同時是預先登錄問題 Q3 的文獻前提。
+
+\textbf{kernel IBPB-on-exit}:僅對 VMSCAPE 有效(\cmark;機制與本機驗證見 \ref{sec:vmscape} 節)。對 Januscape/ITScape 不適用——它們是 kernel UAF,不是微架構外洩,其修補是 kernel commit(\texttt{81ccda30\allowbreak b4e8}、\texttt{13031fb6\allowbreak b835})。
+
+\subsection{第一手本機驗證:原始碼層級修補比對與執行期防禦測試(Tier B)}
+\label{sec:firsthand}
+
+在 \ref{sec:build} 節的建置溯源紀錄與 \ref{sec:vmscape} 節的 kernel 緩解措施驗證之外,本專案另外完成兩項第一手的 Tier B 驗證(逐行比對完整紀錄見 \texttt{results/patch-diff-verification.md},2026-12-15):對本機釘版的 QEMU v11.1.0 建置(commit \texttt{84f07211},\texttt{env/build/qemu-v11.1.0/src/})做原始碼層級的修補前後比對,以及對同一二進位做執行期防禦測試。兩者皆為組態層級事實,不含任何攻擊執行結果。
+
+\subsubsection{原始碼層級修補比對}
+
+我們在本機 v11.1.0 原始碼中逐行檢視各攻擊鏈的弱點位置,確認上游修補是否已隨 v11.1.0 出貨(表~\ref{tab:localpatch}):
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{2.6cm}p{3.6cm}p{4.6cm}p{4.2cm}}
+\toprule
+攻擊鏈 & 本機 v11.1.0 弱點位置 & 檢視結果 & 對應上游修補 \\
+\midrule
+edu-device & \texttt{hw/misc/edu.c:106--161} & 布林範圍防護已在(\texttt{edu\_check\_range()} 回傳 \texttt{bool};範圍外 DMA 靜默略過) & \texttt{42f599172ae0} / \texttt{abb4251}(2025-11) \\
+\addlinespace
+virtio-snd & \texttt{hw/audio/virtio-snd.c:1275--1292} & 兩處邊界防護皆已在(rx 緩衝區下界檢查與 \texttt{audio\_be\_read()} 上界) & \texttt{bcb53328aa70} $+$ \texttt{7994203bb1b8}(2026-03) \\
+\addlinespace
+virtio-gpu-VNC & \texttt{hw/display/virtio-gpu.c:230--298} & 64 位元溢位檢查已在(\texttt{calc\_image\_hostmem()} 現用 \texttt{uint64\_t} 並回傳失敗) & \texttt{c035d5ea} $+$ \texttt{2a886bd}(11.0.0) \\
+\addlinespace
+nvme-dif & \texttt{hw/nvme/ctrl.c:3177--3184} & \textbf{\texttt{sns->lbaf.ds == dns->lbaf.ds} 檢查仍缺席}(\texttt{nvme\_copy\_corresp\_pi\_match()} 僅比對 \texttt{ms}/\texttt{pif}) & 引入點 \texttt{d522aef88d42};修補 \texttt{0b9935a8}(2026-10-21)未及於 v11.1.0 \\
+\bottomrule
+\end{tabular}
+\caption{本機釘版 QEMU v11.1.0 建置(\texttt{84f07211})的原始碼層級修補比對(Tier B 第一手檢視)。三條裝置鏈的修補已隨 v11.1.0 出貨;僅 nvme-dif 在本機建置中仍\textbf{未修補}。}
+\label{tab:localpatch}
+\end{table}
+
+nvme-dif 的發現具有第一手實證分量:本機 v11.1.0 建置已含 edu、virtio-snd、virtio-gpu 的修補,\textbf{但尚未含 nvme-dif 的 \texttt{0b9935a8}}——本機 \texttt{hw/nvme/ctrl.c:3177--3184} 的 \texttt{nvme\_copy\_corresp\_pi\_match()} 仍只比對中繼資料大小(\texttt{ms})與保護資訊格式(\texttt{pif}),完全缺少 LBA 資料大小一致性檢查。這直接佐證 \ref{sec:chains} 節的論點:\textbf{升級到最新 mainline 發行版仍可能暴露於無 CVE 的裝置 bug}——矩陣的 \texttt{patched} 欄必須逐鏈逐一驗證 commit;「版本號夠新」不能替代。
+
+\subsubsection{執行期防禦測試(KVM + seccomp + VNC)}
+
+在本機以 \texttt{-machine q35 -accel kvm -m 128M -S} 啟動同一 \texttt{qemu-system-x86\_64}(\texttt{84f07211}),檢查 \texttt{/proc/<pid>/status} 與 \texttt{ss -tlnp},比較 baseline 與嚴格設定檔組態(表~\ref{tab:localruntime}):
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{l c c l l}
+\toprule
+測試組態 & \texttt{NoNewPrivs} & \texttt{Seccomp} & VNC 5900 & 觀察結果 \\
+\midrule
+baseline $+$ VNC 開啟(\texttt{-vnc 127.0.0.1:0}) & 0 & 0(停用) & \texttt{LISTEN 127.0.0.1:5900} & 無 seccomp 保護;VNC 讀回通道開啟 \\
+\addlinespace
+seccomp-strict $+$ vnc-off & 1 & 2(filter 模式) & 無 listener & BPF 系統呼叫過濾與 \texttt{NoNewPrivs} 皆生效;VNC 攻擊面消除 \\
+\bottomrule
+\end{tabular}
+\caption{本機 QEMU v11.1.0 $+$ KVM 執行期防禦測試(Tier B)。嚴格設定檔參數:\texttt{-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny} $+$ \texttt{-display none -vnc none}。}
+\label{tab:localruntime}
+\end{table}
+
+此測試確認三點(對應 \ref{sec:taxonomy} 節的分類法)。第一,嚴格設定檔下 \texttt{Seccomp} $=$ 2(\texttt{SECCOMP\_MODE\_FILTER})與 \texttt{NoNewPrivs} $=$ 1 確實生效——\texttt{-sandbox} 的設計意圖可在行程屬性層級第一手觀察到。第二,\texttt{spawn=deny} 同時擋下 \texttt{-daemonize} 所需的 \texttt{fork()},為「嚴格設定檔可切斷涉及 \texttt{fork}/\texttt{exec} 的執行階段」此一設計預設提供第一份行為證據(其限制——\#4671 繞過與 32 位元截斷——仍是預先登錄問題 Q1/Q5 的實驗對象)。第三,\texttt{vnc-off} 組態下宿主機 TCP 5900 無任何 listener,直接驗證「表面消除 $=$ 攻擊面消失」的矩陣語義(表~\ref{tab:matrix} 的 VNC 欄)。兩項驗證的完整逐行 diff 紀錄(含修補前缺失的不變量與修補後的防護程式碼節錄)在 \texttt{results/patch-diff-verification.md}。
+
+\subsection{負面對照組:防禦邊界 $=$ 弱點位置}
+
+Januscape(CVE-2026-53359,KVM/x86 shadow MMU UAF,已 16 年、曾於 Google kvmCTF 中被當作 0-day 使用)\cite{januscape} 與 ITScape(CVE-2026-46316,KVM/arm64 vGIC-ITS refcount 競態,首個公開揭露的 arm64 escape)\cite{itscape} 都位於宿主機 kernel 的虛擬化子系統,\textbf{不在 QEMU 行程內}。因此矩陣最後兩列顯示:\texttt{-sandbox}、seccomp、glibc、已修補 QEMU 皆 \xmark——不是防禦做得不好,而是\textbf{防禦位置與弱點位置不在同一層}。這兩個負面對照組將矩陣的核心結論形式化:
+
+\begin{quote}
+\textbf{結論(RQ2,文獻證據層級)}:每一類防禦的有效範圍由弱點所在的層決定——QEMU 層防禦只對 QEMU 內的弱點有意義;kernel 層緩解措施只對 kernel 層弱點與微架構外洩有意義;「打開所有標準強化」不等於覆蓋所有 escape 類別。完整防護需要分層組合(已修補 QEMU $+$ 表面最小化 $+$ seccomp $+$ sVirt/namespace $+$ kernel 緩解措施),且沒有任何一層的覆蓋可以替代另一層。
+\end{quote}
+
+\subsection{預先登錄量測問題(實驗目標)}
+
+以下五個問題文獻無法回答,由本矩陣生成為實驗目標(對應 \texttt{docs/research/00-overview.md} 的未知清單):
+
+\begin{enumerate}
+  \item[\textbf{Q1}] \texttt{spawn=deny} 是否真的擋下 edu 鏈的 \texttt{system()} 階段(考量 \#4671 的 \texttt{execveat} 繞過)?
+  \item[\textbf{Q2}] glibc $\ge$2.32 是端到端打斷 virtio-snd 鏈,還是只多加一步外洩(公開攻擊鏈在 2.43 上已可成功;預期為後者)?
+  \item[\textbf{Q3}] 已修補的 10.x QEMU $+$ 未修補 guest 是否仍可經 VMSCAPE 外洩(修補 $\ne$ µarch 防禦的實證)?
+  \item[\textbf{Q4}] namespace/cgroup/SELinux 能擋下 reverse shell,還是只約束其能力?
+  \item[\textbf{Q5}] 有任何攻擊鏈能在完整 seccomp 設定檔(含其執行階段所需的系統呼叫)下存活?
+\end{enumerate}
+

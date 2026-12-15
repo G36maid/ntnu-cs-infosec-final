@@ -1,0 +1,57 @@
+\section{逃逸類別與修補邊界分析}\label{sec:chains}
+
+本節在機制層級總結五條 2026 年已公開揭露的鏈,並定位其修補邊界。表~\ref{tab:patch} 為總覽;機制描述維持第~\ref{sec:method} 節所宣告的分析粒度。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\resizebox{\textwidth}{!}{
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{1.9cm}p{2.0cm}p{2.3cm}p{3.2cm}p{1.5cm}p{2.0cm}p{2.6cm}}
+\toprule
+鏈 & 弱點元件 & 弱點類別 & 關鍵修補 commit & 引入版本 & CVE & 洩漏/執行向量 \\
+\midrule
+edu-device & \texttt{hw/misc/edu.c} DMA 範圍檢查 & OOB DMA 讀寫(單一弱點,自足) & \texttt{abb4251}(cherry-pick \texttt{42f5991},2025-11)& 2025-11 上游(stable cherry-pick)& 無(僅測試用裝置)& 直接讀寫 QEMU 堆積 \\
+\addlinespace
+virtio-snd & \texttt{virtio\_snd\_handle\_rx\_xfer} 大小計算 & 整數下溢 $\rightarrow$ 堆積 OOB 寫 & \texttt{98e77e3dd}(9.1.0 初次修復,不完整);2026-03 補完(兩個 commit,同週)& 初次修復 9.1.0;受影響 8.2.0--10.2.1;2026-03 修補 & CVE-2024-7730 $\rightarrow$ CVE-2026-3195(初次修復不完整)& 經 \texttt{AUD\_read} 的無上限 OOB 寫 \\
+\addlinespace
+nvme-dif & \texttt{hw/nvme} COPY:來源幾何定大小、目的地幾何中繼資料指標 & 跨 namespace 組態不一致 $\rightarrow$ 堆積 OOB 讀寫 & \texttt{0b9935a8}(2026-10-21,驗證 lba 大小)& 已修補 mainline/stable & \textbf{無 CVE}(在安全邊界之外)& 目的地中繼資料回讀 $\rightarrow$ 函式指標劫持 \\
+\addlinespace
+virtio-gpu-VNC & \texttt{calc\_image\_hostmem()} 整數溢位 & 32 位元溢位 $\rightarrow$ OOB 寫 $+$ OOB 讀 & \texttt{c035d5ea}$+$\texttt{2a886bd}(2026-03 合併)& \textbf{11.0.0}(未回移植到 10.x)& CVE-2026-3886(ZDI-CAN-27578)& \textbf{VNC 伺服器}回讀宿主機堆積 \\
+\addlinespace
+VMSCAPE & 分支預測器網域模型(非軟體弱點)& 微架構 Spectre-BTI(GU$\rightarrow$HU)& 核心 \texttt{vmscape} 緩解措施系列(合併 \texttt{223ba8e})& 核心(自 2025-09 起)& CVE-2025-40300 & FLUSH+RELOAD(以 guest RAM 作為重載緩衝區) \\
+\bottomrule
+\end{tabular}}
+\caption{五條 2026 年已公開揭露逃逸鏈的機制分類與修補邊界(Tier A:取自原始 writeup/修補系列\cite{xchg26,ottersec26,nvmedef4173,madbugs,vmscape26})。機制描述為修補分析粒度,不含可操作的攻擊細節。}
+\label{tab:patch}
+\end{table}
+
+\subsection{EDU 裝置(地板鏈)}
+
+EDU 是 QEMU 的官方教學 PCI 裝置(\texttt{CONFIG\_TEST\_DEVICES},發行版建置中不存在);其 DMA 範圍檢查在越界存取時\textbf{只記錄日誌而不中止},讓 guest 得以驅動對 QEMU 堆積的越界 DMA 讀寫。Xchg Labs 展示了單一弱點即足以構成完整的 guest-to-host escape(虛擬機器逃逸到宿主機)鏈\cite{xchg26}:從 OOB DMA 直達宿主機上的任意命令執行,無需第二個弱點。上游在 2025-11 低調強化了此處(commit \texttt{abb4251}/\texttt{42f5991},「restrict dma access to dma buffer」,起於 GitLab issue \#3852)\cite{edufix}。對本專案有兩點意涵:其一,它是重現管線的\textbf{地板}(保證一天內產出結果的基準鏈);其二,其身分——「僅測試用裝置、無 CVE、悄悄修補」——本身就是一個修補邊界案例:以 \texttt{-{}-enable-test-devices} 自建的 QEMU 預設即是「未修補」狀態。
+
+\subsection{virtio-snd(堆積溢位)}
+
+virtio-snd 的 rx 路徑在傳輸大小計算上存在整數下溢,產生過小的緩衝區;回呼路徑上的大小不一致造成 $\le$8 位元組的 OOB,而 \texttt{AUD\_read()} 缺少上限,使 OOB 寫達到數 KB(在 ALSA 後端下約 4096 位元組,OtterSec 實測)\cite{ottersec26}。該裝置先前已有 CVE-2024-7730(fuzzing 發現,Zheyu Ma,QEMU GitLab \#2427;首次修復於 9.1.0,commit \texttt{98e77e3dd})\cite{osv7730}——但 9.1.0 的初次修復\textbf{不完整}:OtterSec 的 0-day 所錨定的 CVE-2026-3195 影響 8.2.0--10.2.1(即 9.1.0 之後的每個 stable 分支)\cite{cve3195,ottersec26},直到 2026-03 才以與原始修補同構的邊界檢查補完(同週兩個 commit)。兩點分析結論:第一,virtio-snd 的修補邊界是\textbf{雙重的}:不是單一 commit,而是「9.1.0 初次修復(不完整)$+$ 2026-03 補完」的修補系列(「邊界 $=$ 覆蓋該裝置所有同構路徑的修補集合」);第二,公開鏈在 glibc 2.43(含 safe-linking 與 hook 移除)上成功,顯示對此鏈而言堆積強化是門檻,而非高牆。
+
+\subsection{NVMe Copy DIF/PRACT(跨 namespace 組態不一致)}
+
+ThreatBook(GitLab issue \#4173)發現 \texttt{nvme\_do\_copy} 以\textbf{來源} namespace 的幾何(\texttt{mssrl} $\times$ LBA 大小)為 bounce buffer 定大小,但完成回呼卻以\textbf{目的地} namespace 的幾何計算中繼資料視窗\cite{nvmedef4173}。當兩個 namespace 的 LBA 大小/保護資訊設定不一致(例如 512B/無 PI vs.\ 1024B/$\pi{=}1$)且 PRACT 啟用時,DIF 產生迴圈會把 guest 控制的 DIF 元組寫出緩衝區之外(writeup 稱約 35~KB 規模);越界區域接著經由目的地中繼資料路徑寫回磁碟中繼資料並被 guest 讀回——這是一種\textbf{帶內}資訊洩漏(PIE/libc/堆積位址),在鏈內瓦解 ASLR。劫持目標是 e1000 的 \texttt{PCIDevice.config\_write} 函式指標。ThreatBook 在 QEMU v11.1.0-rc3 上驗證 7/7 成功(文獻值);它在 TCG 下執行且於單次開機內完成。修補 \texttt{0b9935a8}(「verify source and destination lba size for copy」,2026-10-21)在 COPY 路徑加入幾何一致性檢查\cite{nvme4173fix}。此鏈的觸發組態並非預設(需要兩個幾何不一致的 namespace $+$ Host Behavior Support feature),且 QEMU 安全團隊判定其在安全邊界之外——\textbf{無 CVE},正好例示「部署風險」與「CVE 定義風險」之間的落差。
+
+\subsection{virtio-gpu $+$ VNC(整數溢位 $\rightarrow$ OOB 讀寫 $\rightarrow$ VNC 洩漏)}
+
+Calif(人機協作審計,MAD Bugs 系列)在 \texttt{calc\_image\_hostmem()} 發現 32 位元整數溢位:宿主機記憶體計算溢位後僅配置 512 位元組,而資源的邏輯大小仍約 4~GB\cite{madbugs}。\texttt{transfer\_to\_host\_2d} 可觸發 OOB 寫;\texttt{set\_scanout} 可觸發 OOB 讀。此鏈的獨特性在於其洩漏向量:guest 經由 SLIRP 連上 QEMU 自己的 VNC 伺服器(\texttt{10.0.2.2:5900}),送出 \texttt{FramebufferUpdateRequest},並\textbf{把宿主機堆積當作像素讀回}——writeup 指出,此前沒有任何公開的 QEMU 逃逸以 VNC 作為洩漏向量。修補 \texttt{c035d5ea} 於 2026-03 合併,隨 QEMU 11.0.0 出貨(CVE-2026-3886,ZDI-CAN-27578),\textbf{未回移植到任何 10.x}:基於 QEMU 10.0.2 的下游(UTM 等)在修補發布後仍持續暴露。就防禦矩陣而言:這是唯一具有「針對性組態防禦」的鏈(停用 VNC 即移除其洩漏向量),也是 patched/unpatched 對比最乾淨的鏈(同一 10.x 建置的前後比較)。
+
+\subsection{VMSCAPE(微架構類別)}
+
+VMSCAPE 不是記憶體破壞攻擊:它利用分支預測器網域模型(GU$\rightarrow$HU)的缺口,對\textbf{未修改}的 QEMU 宿主機程序執行 Spectre-BTI 洩漏(CVE-2025-40300)\cite{vmscape26}。其「修補」不在 QEMU——QEMU 版本對此鏈無意義——而在 Linux 核心的 VMSCAPE 緩解措施系列(\texttt{vmscape-\allowbreak for-\allowbreak linus-\allowbreak 20250904},合併 \texttt{223ba8e})\cite{kernelvmscape}。受影響的 CPU 涵蓋 AMD Zen 1--5(加上 Hygon family 0x18)與 Intel Coffee Lake;較新的 Intel 晶片僅經由 vBHI 變體受影響(Intel 已確認)。完整機制分析見第~\ref{sec:vmscape} 節。
+
+\subsection{架構綜合}
+
+將五條鏈並列可見三項架構差異,直接決定第~\ref{sec:matrix} 節的矩陣語義:
+
+\begin{enumerate}
+  \item \textbf{弱點位置決定防禦位置}:四條裝置鏈根源於 QEMU 使用者空間(修補 $=$ QEMU commit);VMSCAPE 根源於微架構網域模型(修補 $=$ 核心緩解措施 $+$ 未來的硬體網域標記)。負面對照組(Januscape/ITScape)根源於宿主機核心,QEMU 層的任何防禦皆無效。
+  \item \textbf{修補邊界具有異質性}:有些鏈是單一 commit(edu、nvme-dif),有些是修補系列(virtio-snd:9.1.0 初次修復 $+$ 2026-03 補完的雙重邊界),有些是版本閘門(virtio-gpu 僅在 11.0.0),有些則「與 QEMU 無關」(VMSCAPE)。因此矩陣的 \texttt{patched} 欄必須逐鏈定義;單一「最新版本」軸無法表達。
+  \item \textbf{CVE 資格與真實風險脫鉤}:2026 年最完整的三條 QEMU 逃逸(兩條 NVMe 鏈、CXL)沒有 CVE(安全邊界收窄),而 CVE 紀錄也不代表有完整 writeup。矩陣的資料來源必須混合 NVD/GitLab/oss-security/writeups。
+\end{enumerate}

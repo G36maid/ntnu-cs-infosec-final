@@ -1,0 +1,176 @@
+\begin{thebibliography}{99}
+\footnotesize
+
+\bibitem{vmscape26} J.-C. Graf, S. Rüegge, A. Hajiabadi, K. Razavi. ``VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments.'' \textit{IEEE S\&P 2026}, pp.~1710--1727. CVE-2025-40300. \url{https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf}; project page \url{https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/}; artifact \url{https://github.com/comsec-group/vmscape}
+
+\bibitem{ottersec26} OtterSec (H. Mišetić). ``From virtio-snd 0-day to hypervisor escape.'' 2026-03-17. \url{https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/}
+
+\bibitem{xchg26} Xchg Labs. ``Escaping QEMU (EDU device).'' 2026. \url{https://xchglabs.com/blog/escaping-qemu.html}
+
+\bibitem{nvmedef4173} F. Xue, XGPT (ThreatBook). ``QEMU NVMe Copy DIF/PRACT Heap OOB Write --- Guest-to-Host Escape.'' QEMU GitLab issue \#4173, 2026-08-11. \url{https://gitlab.com/qemu-project/qemu/-/work_items/4173}
+
+\bibitem{madbugs} Calif. ``QEMU and UTM Escape (MAD Bugs).'' 2026-04-28; ZDI-CAN-27578; CVE-2026-3886. \url{https://calif.io/research/qemu}; full writeup \url{https://github.com/califio/publications/blob/main/MADBugs/qemu/WRITEUP.md}
+
+\bibitem{edufix} QEMU upstream. ``hw/misc/edu: restrict dma access to dma buffer.'' commit \texttt{abb425192675} (cherry-pick \texttt{42f599172ae0}), 2025-11; GitLab issue \#3852. \url{https://github.com/qemu/qemu/commit/abb42519267532de959534d0d27459ac9aba985d}
+
+\bibitem{nvme4173fix} QEMU upstream. ``hw/nvme: verify source and destination lba size for copy.'' commit \texttt{0b9935a84717}, 2026-10-21. \url{https://github.com/qemu/qemu/commit/0b9935a847175c29ea794bbf42a79230fbf4031b}
+
+\bibitem{osv7730} OSV. CVE-2024-7730 (virtio-snd \texttt{virtio\_snd\_pcm\_in\_cb} heap overflow;初始修復於 QEMU 9.1.0,commit \texttt{98e77e3dd8dd}——該初始修復其後被證明不完整;殘餘攻擊面追蹤為 CVE-2026-3195). \url{https://osv.dev/vulnerability/CVE-2024-7730}
+
+\bibitem{cve3195} CVE-2026-3195 (virtio-snd \texttt{virtio\_snd\_handle\_rx\_xfer} integer underflow $\rightarrow$ heap OOB write;影響 QEMU 8.2.0--10.2.1;2026-03 修補). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-3195}; OtterSec writeup \url{https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/}
+
+\bibitem{kernelvmscape} Linux kernel. ``VMSCAPE mitigation'' (\texttt{vmscape-for-linus-20250904};管理指南). \url{https://docs.kernel.org/admin-guide/hw-vuln/vmscape.html}
+
+\bibitem{qemusecurity} QEMU. ``Security.'' QEMU documentation. \url{https://www.qemu.org/docs/master/system/security.html}
+
+\bibitem{qemuseccompsrc} QEMU. \texttt{qemu-seccomp.c} (modular seccomp filter 實作). \url{https://github.com/AMDESE/qemu/blob/master/qemu-seccomp.c}; QEMU man page \url{https://www.qemu.org/docs/master/system/qemu-manpage.html}
+
+\bibitem{gitlab4671} QEMU GitLab issue \#4671. ``\texttt{spawn=deny} fails to block \texttt{execveat}/\texttt{setns}/\texttt{unshare}.'' \url{https://gitlab.com/qemu-project/qemu/-/work_items/4671}
+
+\bibitem{osssec32bit} oss-security. ``Generic denylist bypass via 32-bit syscall-argument truncation.'' 2026-10-27. \url{https://seclists.org/oss-sec/2026/q4/400}
+
+\bibitem{safelinking} Checkpoint Research. ``Safe-Linking: Eliminating a 20-Year-old malloc() Exploit Primitive.'' 2020. \url{https://research.checkpoint.com/2020/safe-linking-eliminating-a-20-year-old-malloc-exploit-primitive/}
+
+\bibitem{glibc234} glibc 2.34 release notes(\texttt{tcache\_key} 隨機化;移除 \texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook}). \url{https://sourceware.org/pipermail/libc-alpha/2021-July/}
+
+\bibitem{spectre19} P. Kocher et al. ``Spectre Attacks: Exploiting Speculative Execution.'' \textit{IEEE S\&P 2019}. \url{https://spectreattack.com/}
+
+\bibitem{retbleed22} J. Wikner, K. Razavi. ``RETBLEED: Arbitrary Speculative Code Execution with Return Instructions.'' \textit{USENIX Security 2022}. \url{https://comsec.ethz.ch/research/microarch/retbleed/}
+
+\bibitem{bhi22} E. Barberis, P. Frigo, M. Muench, H. Bos, C. Giuffrida. ``Branch History Injection: On the Effectiveness of Hardware Mitigations Against Cross-Privilege Spectre-v2 Attacks.'' \textit{USENIX Security 2022}. \url{https://www.vusec.net/projects/bhi/}
+
+\bibitem{inception23} D. Trujillo, J. Wikner, K. Razavi. ``Inception: Exposing New Attack Surfaces with Training in Transient Execution.'' \textit{USENIX Security 2023}. \url{https://comsec.ethz.ch/research/microarch/inception/}
+
+\bibitem{bpi25} S. Rüegge, J. Wikner, K. Razavi. ``Branch Privilege Injection: Compromising Spectre v2 Hardware Mitigations by Exploiting Branch Predictor Race Conditions.'' \textit{USENIX Security 2025}. \url{https://www.usenix.org/conference/usenixsecurity25/presentation/ruegge}
+
+\bibitem{januscape} H. Kim (@v4bel). ``Januscape'' (CVE-2026-53359, KVM/x86 shadow MMU UAF;修復 \texttt{81ccda30b4e8}). \url{https://github.com/V4bel/Januscape}; oss-security 2026-07-06 \url{https://www.openwall.com/lists/oss-security/2026/07/06/7}
+
+\bibitem{itscape} H. Kim (@v4bel). ``ITScape'' (CVE-2026-46316, KVM/arm64 vGIC-ITS refcount race;修復 \texttt{13031fb6b835}). \url{https://github.com/V4bel/ITScape}; oss-security 2026-06-10 \url{https://www.openwall.com/lists/oss-security/2026/06/10/16}
+
+\bibitem{vghost26} Tencent Zhuque Lab. ``Vghost'' (CVE-2026-74580, vhost stale IOTLB;修復 \texttt{de845981da67}). 2026-10. \url{https://matrix.tencent.com/en/2026/10/12/vghost-cve-2026-74580}; oss-security \url{https://www.openwall.com/lists/oss-security/2026/10/14/2}
+
+\bibitem{icarus26} Icarus. ``Guest-to-host escape via QEMU NVMe COPY $+$ FORMAT NVM TOCTOU.'' 2026-10-29. \url{https://icarus.codes/blog/qemu-escape}
+
+\bibitem{cyberstan26} cyberstan.co.uk. ``Guest-to-host escape via QEMU CXL Type 3 mailbox overflows.'' 2026-04-06. \url{https://cyberstan.co.uk/cxl-guest-to-host-escape/}
+
+\bibitem{qemutiny26} V12 Security. ``QEMUtiny'' (CXL mailbox 攻擊鏈,oss-security 2026-05-20). \url{https://www.openwall.com/lists/oss-security/2026/05/20/4}
+
+\bibitem{darkkiller25} BIT-M (Y. Jia, X. Lei). ``DarkKiller: A QEMU/KVM Black Box Escape via Virtio Devices.'' No Hat 2025. \url{https://www.youtube.com/watch?v=jprnYIjDjHM}
+
+\bibitem{timekiller24} BIT-M. ``Timekiller: Leveraging Asynchronous Clock to Escape from QEMU/KVM.'' HITB (in)Cyber 2024. \url{https://conference.hitb.org/hitbincyber2024/session/timekiller-leveraging-asynchronous-clock-to-escape-from-qemu-kvm/}
+
+\bibitem{dmakiller24} BIT-M. ``DMAKiller: DMA to Escape from QEMU/KVM.'' Hexacon 2024. \url{https://infocon.org/cons/HEXACON/}
+
+\bibitem{redpill20} J. Shao et al. ``3D Red Pill: A Guest-to-Host Escape on QEMU/KVM Virtio Device.'' Black Hat Asia 2020. \url{https://i.blackhat.com/asia-20/Thursday/asia-20-Shao-3D-Red-Pill-A-Guest-To-Host-Escape-On-QEMUKVM-Virtio-Device.pdf}
+
+\bibitem{cda26} G. Pan, Y. Tao, Q. Wang, S. Ji et al. ``Breaking Isolation: A New Perspective on Hypervisor Exploitation via Cross-Domain Attacks.'' \textit{NDSS 2026}. \url{https://www.ndss-symposium.org/ndss-paper/breaking-isolation-a-new-perspective-on-hypervisor-exploitation-via-cross-domain-attacks/}
+
+\bibitem{hyperpill24} A. Bulekov, Q. Liu, M. Egele, M. Payer. ``HyperPill: Fuzzing for Hypervisor-bugs by Leveraging the Hardware Virtualization Interface.'' \textit{USENIX Security 2024} (Distinguished Paper). \url{https://www.usenix.org/system/files/usenixsecurity24-bulekov.pdf}
+
+\bibitem{truman25} Z. Ma, Q. Liu, Z. Li, T. Yin, W. Tan, C. Zhang, M. Payer. ``Truman: Constructing Device Behavior Models from OS Drivers to Fuzz Virtual Devices.'' \textit{NDSS 2025}. \url{https://www.ndss-symposium.org/wp-content/uploads/2025-301-paper.pdf}
+
+\bibitem{hypermirage26} M. Andreas, F. Specht, M. Momeu. ``HyperMirage: Direct State Manipulation in Hybrid Virtual CPU Fuzzing.'' \textit{NDSS 2026}. \url{https://www.ndss-symposium.org/ndss-paper/hypermirage-direct-state-manipulation-in-hybrid-virtual-cpu-fuzzing/}
+
+\bibitem{videzzo23} Q. Liu, F. Toffalini, Y. Zhou, M. Payer. ``ViDeZZo: Dependency-aware Virtual Device Fuzzing.'' \textit{IEEE S\&P 2023}. \url{https://hexhive.epfl.ch/publications/files/23Oakland4.pdf}
+
+\bibitem{morphuzz22} A. Bulekov, B. Das, S. Hajnoczi, M. Egele, M. Payer. ``MORPHUZZ: Bending (Input) Space to Fuzz Virtual Devices.'' \textit{USENIX Security 2022}. \url{https://www.usenix.org/conference/usenixsecurity22/presentation/bulekov}
+
+\bibitem{vshuttle21} G. Pan, X. Lin, X. Zhang, S. Ji et al. ``V-Shuttle: Scalable and Semantics-Aware Hypervisor Virtual Device Fuzzing.'' \textit{ACM CCS 2021}. \url{https://dl.acm.org/doi/abs/10.1145/3460120.3484811}
+
+\bibitem{virtfuzz24} S. Huster, M. Hollick, J. Classen. ``To Boldly Go Where No Fuzzer Has Gone Before: Finding Bugs in Linux' Wireless Stacks through VirtIO Devices.'' \textit{IEEE S\&P 2024}. \url{https://doi.org/10.1109/sp54263.2024.00024}
+
+\bibitem{nyx21} S. Schumilo, C. Aschermann, A. Abbasi, S. Wörner, T. Holz. ``Nyx: Greybox Hypervisor Fuzzing using Fast Snapshots and Affine Types.'' \textit{USENIX Security 2021}, pp.~2597--2614. \url{https://www.usenix.org/conference/usenixsecurity21/presentation/schumilo}
+
+\bibitem{hypercube20} S. Schumilo, C. Aschermann, Y. Fratrik, H. Bos, K. Razavi. ``HYPER-CUBE: High-Throughput Hypervisor Fuzzing.'' \textit{NDSS 2020}. \url{https://www.ndss-symposium.org/wp-content/uploads/2020/02/23096.pdf}
+
+\bibitem{vdf17} H. Chen et al. ``VDF: A Device Fuzzing Framework toward Revealing Hidden Defects in Device/Hypervisor Cooperation.'' \textit{RAID 2017}. \url{https://cs.ucr.edu/~heng/pubs/VDF_raid17.pdf}
+
+\bibitem{foreshadow18} J. Van Bulck et al. ``Foreshadow: Extracting the Keys to the Intel SGX Kingdom with Transient Out-of-Order Execution.'' \textit{USENIX Security 2018}. \url{https://foreshadowattack.eu/}
+
+\bibitem{mds19} M. Lipp et al. and multiple teams. ``MDS / RIDL / ZombieLoad / Fallout.'' \textit{USENIX Security 2019}. \url{https://mdsattacks.com/}; \url{https://zombieloadattack.com/}
+
+\bibitem{downfall23} D. Moghimi. ``Downfall: Exploiting Speculative Data Gathering.'' \textit{USENIX Security 2023}. \url{https://downfall.page/}
+
+\bibitem{aepic22} P. Borrello et al. ``ÆPIC Leak: Architecturally Leaking Undefined Data from the Microarchitecture.'' \textit{USENIX Security 2022}. \url{https://aepicleak.com/}
+
+\bibitem{crosstalk21} P. Borrello, A. Kogler, M. Schwarzl, M. Lipp, D. Gruss, M. Schwarz (VUSec). ``CROSStalk: Confusing Speculative Control Flow Between Threads?'' \textit{IEEE S\&P 2021}. \url{https://www.vusec.net/projects/crosstalk/}
+
+\bibitem{crossline21} L. Lu et al. ``CrossLine: Crossing the Isolation Boundary Between AMD SEV-SNP and ...'' \textit{ACM CCS 2021}. CVE-2021-26340.
+
+\bibitem{spoiler19} S. Islam et al. ``SPOILER: Speculative Load Hazards Boost Rowhammer and Cache Attacks.'' \textit{USENIX Security 2019}. \url{https://github.com/saadislamm/SPOILER}
+
+\bibitem{thunderclap19} A. T. Markettos et al. ``Thunderclap: Exploring Vulnerabilities in Operating System IOMMU Protection via DMA from Untrustworthy Peripherals.'' \textit{NDSS 2019}. \url{https://www.ndss-symposium.org/ndss-paper/thunderclap-exploring-vulnerabilities-in-operating-system-iommu-protection-via-dma-from-untrustworthy-peripherals/}
+
+\bibitem{esxi26} Y. Liu, Z. Zhang, W. Shen et al. ``Demystifying the Access Control Mechanism of ESXi VMKernel.'' \textit{NDSS 2026}. \url{https://doi.org/10.14722/ndss.2026.240700}
+
+\bibitem{civ24} Y. Huang, K. Huang, M. Ennis et al. ``SoK: Understanding the Attack Surface in Device Driver Isolation Frameworks.'' arXiv:2412.16754, 2024. \url{https://arxiv.org/pdf/2412.16754}
+
+\bibitem{greens25} M. Ahvenjärvi. ``Greens: Rethinking Device Models for Reduced Attack Surface.'' Oamk 學士論文(初步工程證據;非生產級 Rust VMM 主張的主要依據),2025. \url{https://theseus.fi/handle/10024/899763}
+
+\bibitem{kvm07} A. Kivity, Y. Kamay, D. Laor, U. Lublin, A. Liguori. ``kvm: the Linux Virtual Machine Monitor.'' \textit{Ottawa Linux Symposium (OLS)}, 2007. \url{https://www.kernel.org/doc/ols/2007/ols2007v1-pages-225-230.pdf}
+
+\bibitem{firecracker20} A. Agache et al. ``Firecracker: Lightweight Virtualization for Serverless Applications.'' \textit{USENIX NSDI 2020}, pp.~419--434. \url{https://www.usenix.org/system/files/nsdi20-paper-agache.pdf}
+
+\bibitem{nioh23} Nioh-PT. ``Runtime Virtual I/O Filtering for Hypervisor Device Emulation.'' \textit{ACSAC 2023}. \url{https://doi.org/10.1145/3555776.3577687}
+
+\bibitem{fwinst20} FWinst. ``Filtering Emulator Instructions per Context.'' \textit{IEICE Trans.\ Inf.\ \& Syst.}, 2020. \url{https://doi.org/10.1587/transinf.2019edp7186}
+
+\bibitem{nexen17} Y. Bao et al. ``Nexen: An Fine-grained Hypervisor with Slicing.'' \textit{NDSS 2017}. \url{https://ipads.sjtu.edu.cn/_media/publications/nexen-ndss17.pdf}
+
+\bibitem{quarantine23} Quarantine. ``Isolating Vulnerable Drivers in User-level Slices.'' \textit{RAID 2023}. \url{https://download.vusec.net/papers/quarantine_raid23.pdf}
+
+\bibitem{delegav23} ``Delegated Virtualization.'' \textit{OSDI 2023}. \url{https://www.usenix.org/system/files/osdi23-chen.pdf}
+
+\bibitem{pek13} B. Pék, L. Buttyán, B. Bencsáth. ``A Survey of Security Issues in Hardware Virtualization.'' \textit{ACM Computing Surveys / ICISS}, 2013. \url{https://dl.acm.org/doi/10.1145/2480741.2480757}
+
+\bibitem{sgandurra16} D. Sgandurra, E. Lupu. ``Evolution of Attacks, Threat Modeling, and Attack Tools in Cloud Computing.'' \textit{IEEE Security \& Privacy / ACM}, 2016. \url{https://dl.acm.org/doi/10.1145/2856126}
+
+\bibitem{patil19} H. Patil, C. Modi. ``Cloud Computing Security: A Survey of Security Attacks and Solutions in Cloud.'' \textit{ACM}, 2019. \url{https://dl.acm.org/doi/10.1145/3287306}
+
+\bibitem{libvirtsvirt} libvirt. ``sVirt / QEMU security confinement.'' \url{https://www.libvirt.org/kbase/qemu-passthrough-security.html}
+
+\bibitem{virtiofsd} QEMU. \texttt{tools/virtiofsd} (vhost-user 常駐程式;sandbox=namespace). \url{https://gitlab.com/qemu-project/qemu/-/blob/master/tools/virtiofsd/}
+
+\bibitem{passt25} Red Hat Developers. ``Enable rootless VMs with user-mode networking using passt.'' 2025-07-29. \url{https://developers.redhat.com/articles/2025/07/29/enable-rootless-vms-user-mode-networking-using-passt}
+
+\bibitem{crosvm} crosvm Book(Google;採 sandbox 化裝置程序的 Rust VMM). \url{https://crosvm.dev/book/}
+
+\bibitem{gkesandbox} Google Cloud. ``GKE Sandbox (Kata Containers $+$ Cloud Hypervisor).'' \url{https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing}
+
+\bibitem{cve93834} CVE-2026-93834 (QEMU 9pfs Tlcreate/Twalk race UAF;修復 \texttt{fe9e30899f}). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-93834}; GitLab \#4491; writeup(技術報告)\url{https://kimmo.cloud/CVE-2026-93834/}
+
+\bibitem{cve50626} CVE-2026-50626 (virtio common layer \texttt{virtio\_queue\_set\_num} 溢位;packed/IN\_ORDER). Cloudflare Zero Wire. \url{https://radar.cloudflare.com/zero-wire/cves/CVE-2026-50626}
+
+\bibitem{qemusecproc} QEMU. ``Security Process.'' \url{https://www.qemu.org/contribute/security-process/};qemu-devel 2026-06 公告 \url{https://lists.nongnu.org/archive/html/qemu-devel/2026-06/msg04816.html}
+
+\bibitem{boundary26} commandlinux. ``QEMU relaxes its ban on AI contributions and narrows the scope of security disclosures.'' 2026-12. \url{https://commandlinux.com/news/qemu-relaxes-its-ban-on-ai-contributions-and-narrows-the-scope-of-security-disclosures/}
+
+\bibitem{bugpocalypse} QEMU project blog. ``Bugpocalypse.'' 2026-09-23. \url{https://www.qemu.org/2026/09/23/bugs/}
+
+\bibitem{qemuspectre18} QEMU project blog. ``Spectre/Meltdown statement.'' 2018-01-04. \url{https://www.qemu.org/2018/01/04/spectre/}
+
+\bibitem{zdi24} ZDI (C. Gallagher). ``CVE-2024-21115: An Oracle VirtualBox LPE Used to Win Pwn2Own.'' 2024-05-09. \url{https://www.thezdi.com/blog/2024/5/9/cve-2024-21115-an-oracle-virtualbox-lpe-used-to-win-pwn2own}
+
+\bibitem{starlabs25} STAR Labs. ``Lessons From Pwn2Own Berlin 2025: Building a Hypervisor Escape.'' 2025-05-20. \url{https://starlabs.sg/blog/2025/05-lessons-from-pwn2own-berlin-2025-building-a-hypervisor-escape/}
+
+\bibitem{reverse25} REverse Tactics (C. Bayet). ``Journey to Freedom: VirtualBox Escape $+$ Windows Kernel LPE.'' TyphoonCon 2025. \url{https://www.reversetactics.com/publications/2025_conf_typhooncon_journeytofreedom/}
+
+\bibitem{googlefuzzy25} Google Cloud Vulnerability Research. ``A Fuzzy Escape.'' 2025-08-18 (rewrite: \url{https://bugbounty.wiki/r/writeups-a-fuzzy-escape-a-tale-of-vulnerability-research-on-hypervisors})
+
+\bibitem{nebusec26} NebuSec. ``From Patch to KVM and Firecracker Escape (CVE-2026-99999).'' 2026-11-19. \url{https://nebusec.ai/research/cve-2026-99999-kvm-firecracker-escape/}
+
+\bibitem{blast26} 本專案調查筆記。「Real-world blast radius and actual impact survey (2025--2026).」 \texttt{docs/research/06-blast-radius-real-world-impact.md},2026-12-15(彙整 DigitalOcean / Cloudflare / HCP Terraform / Zeabur / Railway / Xen XSA-523 / ESXi MAESTRO / SSHole 事件與 2026 年 Rust VMM 淪陷案例)
+
+\bibitem{cve99312} CVE-2026-99312 (KVM/x86 巢狀分頁表 UAF;於 DigitalOcean Droplet 上示範:guest root 可讀取約 127 GB 宿主記憶體並寫入宿主核心記憶體). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-99312}
+
+\bibitem{ssh26} CVE-2026-123158 (「SSHole」:OpenSSH $+$ musl \texttt{crypt()} 錯誤回傳 \texttt{*},使非 PAM 系統可被未認證登入;揭露後約 40 小時即觀察到大規模野外利用). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-123158}
+
+\bibitem{xenxsa523} Xen Project. ``XSA-523'' (\texttt{grant copy} 檢查誤用;CVE-2026-102703/102704,影響 Xen 4.6+;波及 Qubes OS / XCP-ng). 2026-11. \url{https://xenbits.xen.org/xsa/advisory-523.html}
+
+\bibitem{cisakev} CISA. ``Known Exploited Vulnerabilities Catalog'' (MAESTRO CVE-2025-22224/22225/22226 已列入). \url{https://www.cisa.gov/known-exploited-vulnerabilities-catalog}
+
+\bibitem{awesomevmesc} winmin. ``awesome-vm-escape'' (VM escape writeup 索引). \url{https://github.com/winmin/awesome-vm-escape}
+
+\end{thebibliography}
+
+\end{document}

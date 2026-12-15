@@ -1,0 +1,48 @@
+\section{研究方法}\label{sec:method}
+
+\subsection{證據分級與完整性聲明}
+
+本報告執行嚴格的三級證據紀律;文中每一個數字與結論皆可追溯至以下三級之一:
+
+\begin{itemize}
+  \item \textbf{Tier A(文獻值)}:取自已發表論文、官方文件或原始 writeup(技術報告)的量化數值與定性結論(例如 VMSCAPE 的 154~B/s、ThreatBook 鏈的 7/7)。引用時必標明來源;本報告\textbf{絕不}將其呈現為自身的測量結果。
+  \item \textbf{Tier B(宿主機/建置驗證)}:在我們自己的機器上第一手驗證的\textbf{組態層級}事實(CPU/核心/QEMU 版本、sysfs 緩解措施狀態、裝置建置可用性、建置溯源紀錄)。Tier B 不包含任何攻擊執行結果。
+  \item \textbf{Tier C(防禦邊界推導)}:由 Tier A 機制事實 $+$ 程式碼位置出發的邏輯推導(例如「seccomp 過濾系統呼叫且不改變快取狀態,因此對微架構洩漏無效」)。推導鏈在文中明確陳述。
+\end{itemize}
+
+截至撰寫日期,五條鏈的重現狀態皆為 \texttt{not-started}(\texttt{chains/*/README.md} 的 Status 欄位),且 \texttt{results/matrix.csv} 尚無任何執行紀錄。因此本報告\textbf{不含}任何自產的洩漏速率、成功率或可靠度數據;那些是預先登錄實驗(第~\ref{sec:matrix} 節)的輸出,不以文獻值替代或外推。
+
+\subsection{釘版 QEMU 建置與原始碼可追溯性}\label{sec:build}
+
+依倉庫規範(\texttt{AGENTS.md}),每個實驗結果必須可追溯至 QEMU commit、glibc 版本、防禦組態、guest 映像檔雜湊與 run id。環境自動化(\texttt{env/})提供兩條釘版建置路徑:
+
+\begin{itemize}
+  \item \textbf{本地釘版建置}:\texttt{env/scripts/build\_qemu.sh} 透過 \texttt{git clone -{}-depth 1 -{}-branch <REF>} 自 GitLab 上游取回釘版原始碼、建置,並寫入溯源紀錄 \texttt{build-info.txt}。
+  \item \textbf{Docker 釘版建置}:\texttt{env/docker/qemu.Dockerfile} 在 ubuntu:24.04 內以 \texttt{QEMU\_REF} build-arg 建置;guest 映像檔與 PoC 一律以 volume 掛載,絕不燒入映像檔。
+\end{itemize}
+
+\textbf{Tier B 事實}:已完成的本地釘版建置為 QEMU v11.1.0(commit \texttt{84f07211cc5b\allowbreak 4fc6a371\allowbreak 559bf8a5\allowbreak de4fb068\allowbreak e648},2026-12-15T03:57:59+08:00,宿主機核心 \texttt{7.3.6-zen1-2-zen},gcc 16),溯源紀錄記錄於 \texttt{env/build/qemu-v11.1.0/build-info.txt}。對該二進位執行的裝置存在性煙霧測試確認:\texttt{edu}、\texttt{nvme}/\texttt{nvme-ns}/\texttt{nvme-subsys}、\texttt{e1000}(含 \texttt{e1000e})與 \texttt{virtio-gpu-pci} 皆出現在 \texttt{-device help} 清單中;支援的加速器為 \texttt{kvm/tcg/mshv/nitro};\texttt{-sandbox on} 參數語法可被接受。系統套件版 QEMU 為 11.1.4(同一組裝置)。一個已驗證的環境缺口:\textbf{兩種建置皆未內含 in-tree 的 \texttt{virtio-snd} 裝置}(僅有行程外的 \texttt{vhost-user-snd})——重現 virtio-snd 鏈需要另建一個包含該裝置的釘版建置(與 OtterSec writeup 的 commit 譜系對齊),這是 \texttt{chains/virtio-snd/README.md} 中既有的 TODO。
+
+每條鏈的釘版策略依其修補邊界而定(第~\ref{sec:chains} 節):edu 需要早於 \texttt{abb4251} 的建置;nvme-dif 需要早於 \texttt{0b9935a8} 的建置;virtio-gpu 需要一對 10.x(未回移植)與 11.x(已修補)建置;VMSCAPE 與 QEMU 版本無關(核心維度的鏈)。
+
+\subsection{防禦組態分類}\label{sec:taxonomy}
+
+\texttt{env/configs/} 定義七種防禦組態(單一真相來源),對應矩陣的六個防禦層 $+$ 基線:
+
+\begin{enumerate}
+  \item \texttt{baseline}:無防禦——未修補的 QEMU、無 sandbox、VNC 開啟。
+  \item \texttt{sandbox}:\texttt{-sandbox on}(預設過濾集)。QEMU 自 2.11 起的 seccomp 是\textbf{模組化黑名單}\cite{qemuseccompsrc}:預設集阻擋宿主機管理類系統呼叫(\texttt{reboot}、\texttt{mount}、\texttt{kexec\_load} 等)與過時系統呼叫;子選項 \texttt{obsolete=}、\texttt{elevateprivileges=}、\texttt{spawn=}(阻擋 \texttt{execve}/\texttt{fork}/\texttt{clone} 變體)與 \texttt{resourcecontrol=} 逐級收緊:
+\begin{verbatim}
+-sandbox on,obsolete=deny,elevateprivileges=deny,\
+spawn=deny,resourcecontrol=deny
+\end{verbatim}
+  \item \texttt{seccomp-strict}:上述全部拒絕的嚴格設定檔。已知弱點:QEMU GitLab \#4671 記錄 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 因參數過濾缺陷而穿透 \texttt{spawn=deny}\cite{gitlab4671};另有經由 32 位元系統呼叫參數截斷的通用黑名單繞過(2026-10 oss-security)\cite{osssec32bit}——嚴格設定檔的實際阻擋能力正是本專案要以實證方式檢驗的對象。
+  \item \texttt{vnc-off}:停用 VNC(針對基於 VNC 的洩漏鏈);可推廣為「裝置/服務移除 $=$ 攻擊面消除」。
+  \item \texttt{glibc-pinned}:glibc 版本軸(2.29/2.32/2.34 比較),針對依賴堆積版面的鏈。
+  \item \texttt{patched}:各鏈對應的上游已修補 QEMU(commit 邊界見第~\ref{sec:chains} 節)。
+  \item \texttt{kernel-ibpb}:核心 VMSCAPE 緩解措施軸:cmdline \texttt{vmscape=off|ibpb|auto|force} 與 sysfs 狀態(第~\ref{sec:vmscape} 節)。
+\end{enumerate}
+
+\subsection{重現 harness 與量測協定}
+
+自動化位於 \texttt{harness/}(一個 uv 專案):每條鏈 $\times$ 每個組態執行 $n{=}10$ 次,結果分為四類——\texttt{escaped}(宿主機達到預期效果)、\texttt{blocked}(被防禦阻止)、\texttt{crashed}(當機,單獨計數)、\texttt{error}(環境問題,排除)。每次執行記錄 \texttt{run\_id, chain, config, qemu\_ref/commit, glibc, guest\_image\_hash, timestamp, evidence\_path};原始日誌寫入 \texttt{results/raw/}(gitignored),彙整寫入 \texttt{results/matrix.csv}。依倉庫紀律:\textbf{重跑腳本而非手改轉錄};Python 一律透過 \texttt{uv run}。

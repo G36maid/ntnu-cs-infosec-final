@@ -1,0 +1,92 @@
+\section{VMSCAPE 為何能跨越邊界(RQ3)}\label{sec:vmscape}
+
+本節完整推導 VMSCAPE(Graf、Rüegge、Hajiabadi、Razavi;IEEE S\&P 2026;ETH Zurich)\cite{vmscape26} 為何能跨越 guest/host 邊界。所有數值皆為論文的文獻值(Tier A);節末的宿主機驗證為組態層級事實(Tier B)。
+
+\subsection{威脅模型與網域枚舉}
+
+VMSCAPE 的攻擊者是\textbf{普通(無特權)guest 使用者}:不修改宿主機側程式碼、無宿主機 root,目標為預設的 KVM/QEMU 部署(論文 baseline:Ubuntu 25.10、kernel 6.8.0-85、QEMU 10.0.2)。先前的推測執行「guest 攻擊宿主機」提案(如 SpectreRSB、native vBTI)都假設攻擊者在宿主機上有可控程式碼;VMSCAPE 明確不需要該假設——這正是它成為首個\textbf{真正的端到端 guest$\rightarrow$host-user 攻擊}的原因\cite{vmscape26}。
+
+論文的核心貢獻之一是對 x86 保護網域的系統性枚舉:host supervisor(HS)、host user(HU)、guest supervisor(GS)、guest user(GU),加上 SMT 變體,組成 vBTI 原語空間。逆向工程實驗(論文 Observation O1,文獻值)顯示:\textbf{即使在所有最新緩解措施皆啟用的前提下},AMD Zen 1--5 與 Intel Coffee Lake 仍存在 GU$\rightarrow$HU(攻擊 QEMU)與 HU$\rightarrow$GU(攻擊 SEV-SNP/TDX guest)原語;Zen 1--4 與 Coffee Lake 另有 GS$\rightarrow$HU 與 HS$\rightarrow$GU;Raptor Cove 與 Gracemont 不受 vBTI 原語影響;且\textbf{沒有任何微架構存在 HS$\leftrightarrow$GS 原語}。這種不對稱正是標題中「不完整」的精確含義:廠商的網域模型把 guest 與 host 各視為單一區塊,把 user/kernel 邊界當作需要標記的邊界,卻漏掉四網域模型中的兩條對角縫隙。
+
+\subsection{既有緩解措施為何未覆蓋 QEMU}
+
+逐項檢視 \ref{sec:background} 節的緩解措施清單,GU$\rightarrow$HU 縫隙在每一環都未被覆蓋:
+
+\begin{enumerate}
+  \item \textbf{eIBRS / AutoIBRS}:以 user/supervisor 網域標記 BTB 目標,確實擋下 guest$\rightarrow$host-supervisor 的目標注入;但 (a) 它不區分 host 與 guest(GU 與 HU 同為 user 網域、共享同一標記空間),(b) \textbf{BHB 未被隔離}——guest user 可塑造宿主機 user(QEMU)程式碼前幾個間接分支的預測(vBHI;Intel 官方承認此縫隙)\cite{vmscape26}。
+  \item \textbf{BHB 清除 / BHI\_DIS\_S}:只部署在 user$\rightarrow$kernel 的系統呼叫入口。VMEXIT$\rightarrow$QEMU 路徑\textbf{不經過 context switch},沿途無人清除 BHB。
+  \item \textbf{IBPB(既有部署)}:只發生在 context switch 與特定緩解模式(Retbleed/SRSO 的 IBPB-on-VMEXIT);預設組態下 KVM guest exit 與 QEMU 之間\textbf{沒有} IBPB。
+  \item \textbf{STIBP}:只隔離 SMT 兄弟執行緒;多數系統預設開啟,但同執行緒變體與非常開平台不受影響。
+  \item \textbf{Retpoline}:開源 VMM(含 QEMU)未以 retpoline 編譯(論文量測中枚舉,文獻值);且 retpoline 只保護被編譯進去的那份二進位。
+  \item \textbf{QEMU 的結構性問題}:所有 guest 記憶體都映射進 QEMU 位址空間——天然提供 FLUSH+\allowbreak RELOAD 的重載緩衝區;MMIO handler 提供高頻、可重複的間接分支(victim branch),且部分暫存器狀態受攻擊者控制。
+\end{enumerate}
+
+\subsection{攻擊機制(論文摘要粒度)}
+
+機制層面(本節維持論文摘要粒度,不含可操作參數),VMSCAPE 各元件的角色如下:
+
+\begin{itemize}
+  \item \textbf{瞬態執行 gadget}:QEMU 記憶體子系統 \texttt{memory\_region\_write\_accessor}(\texttt{system/memory.c})中經由 \texttt{mr->ops->write} 的間接呼叫;攻擊者經由 HPET MMIO 寫入控制其暫存器狀態(論文 Observation O12)。
+  \item \textbf{量測通道}:guest 記憶體作為 FLUSH+RELOAD 的重載緩衝區(Observation O11)——正是 \ref{sec:background} 節所述「QEMU 映射 guest RAM」的結構性後果。
+  \item \textbf{ASLR 溶解}:BTB 靜態預測與分支碰撞掃描定位 victim branch 與重載緩衝區(論文中 58 秒內完成,文獻值)。
+  \item \textbf{拉長瞬態視窗}:guest 無法直接驅逐 victim 的預測器項目,攻擊者遂逆向工程出 Zen 4/5 非包含式 LLC 的驅逐集,把 victim 的資料驅逐出去,製造大量 miss 視窗。
+  \item \textbf{訓練/去訓練(Zen 4/5 特有)}:訓練時先用 IBPB 清空預測器,使 victim branch 只見過訓練目標;當 Zen 4/5 的 SRSO 微碼使 IBPB 無預警地同時失效直接分支項目(壓縮攻擊視窗)時,改用 Jmp2Ret 式的去訓練(暫時把訓練分支換成直接跳躍,使 BTB 遺忘其間接分支身分,再換回)——把 AMD 的 Retbleed 緩解措施(Jmp2Ret)反過來為其所用\cite{retbleed22,vmscape26}。
+\end{itemize}
+
+\subsection{文獻值與在 Spectre-BTI 譜系中的位置}
+
+論文量測(Tier A,皆為文獻值):在 AMD Zen 5 伺服器上,端到端中位數 102 秒找出並外洩 QEMU 內的 4~KiB 機密(以磁碟加密金鑰示範);外洩速率\textbf{154~B/s},位元組準確率\textbf{99.85\%},整體成功率\textbf{68\%};在 Zen 4 上也驗證成功。ASLR 溶解在重載緩衝區情境達 100\%/整體 68--75\%。這些數字的意義不在絕對速率,而在\textbf{可行性}:154~B/s 已足以在分鐘級時間內外洩加密金鑰(4~KiB 金鑰 $\approx$ 27 秒),99.85\% 位元組準確率意味著無需多輪多數投票。NUMA balancing 是文獻中唯一被記錄的實務摩擦(頁面暫時標記為 not present 會阻擋推測執行),但雲端實務把 VM 記憶體釘在同一 NUMA 節點並建議停用 balancing,故不構成實質防禦。
+
+表~\ref{tab:bti} 把 VMSCAPE 放進 Spectre-BTI 譜系:它不是孤立 bug,而是「分支預測器隔離模型不完整」研究線的 2026 年雲端原生頂點。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\resizebox{\textwidth}{!}{
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{p{3.0cm}p{3.3cm}p{2.2cm}p{4.2cm}p{3.4cm}}
+\toprule
+攻擊 & 出處 & CVE & 邊界 & 外洩速率(文獻值) \\
+\midrule
+Spectre v2 (BTI) & Kocher et al., S\&P 2019\cite{spectre19} & 2017-5715 & user$\leftrightarrow$kernel(理論上全域) & --- \\
+Retbleed & Wikner \& Razavi, USENIX Sec 2022\cite{retbleed22} & 2022-29900/29901 & user$\rightarrow$kernel & 219 B/s (CFL), 3.9 kB/s (Zen 2) \\
+BHI (Spectre-BHB) & Barberis et al., USENIX Sec 2022\cite{bhi22} & ---(BHI 縫隙) & user$\rightarrow$kernel & 160 B/s \\
+Inception (SRSO) & Trujillo et al., USENIX Sec 2023\cite{inception23} & 2023-20569 & user$\rightarrow$kernel & 39 B/s(40 分鐘破解 shadow stack 雜湊) \\
+BPI (BPRC) & Rüegge et al., USENIX Sec 2025\cite{bpi25} & --- & user$\rightarrow$kernel $+$ 貫穿 IBPB & 5.6 KiB/s \\
+\textbf{VMSCAPE (vBTI)} & Graf et al., S\&P 2026\cite{vmscape26} & \textbf{2025-40300} & \textbf{guest user$\rightarrow$host user (QEMU)} & \textbf{154 B/s,99.85\% 準確率} \\
+\bottomrule
+\end{tabular}}
+\caption{Spectre-BTI 譜系與 VMSCAPE 的位置(所有數值皆為各論文的文獻值)。VMSCAPE 是首個不需宿主機上攻擊者可控程式碼的 guest$\rightarrow$host-user 端到端攻擊\cite{vmscape26}。}
+\label{tab:bti}
+\end{table}
+
+\subsection{為何 userspace sandboxing 與 VMSCAPE 正交}
+
+這是 RQ3 與防禦矩陣的交會點;推導鏈如下(Tier C):
+
+\begin{enumerate}
+  \item seccomp/\texttt{-sandbox} 作用在\textbf{系統呼叫介面}:決定 QEMU 行程可以對宿主機 kernel 提出什麼請求。
+  \item VMSCAPE 的外洩通道是\textbf{快取狀態}:機密從 QEMU 位址空間內某記憶體位置,經一次推測載入進入快取,再由 guest 量測。全程不涉及任何系統呼叫,行程的特權或能力也從未改變。
+  \item 機密本身就已位於 QEMU 行程的記憶體內(guest RAM 映射、裝置狀態、宿主機檔案快取——以磁碟加密金鑰示範):即使 QEMU 的每個系統呼叫都被擋下,其位址空間內容與其快取可觀測性皆不變。
+  \item 因此 sandbox 對微架構外洩的覆蓋\textbf{依定義為零}:兩個作用面(系統呼叫介面 vs.\ 快取狀態)不相交。矩陣 VMSCAPE 列的 sandbox/seccomp 格為 \xmark\ 即由此推導而來,並獲論文緩解措施評估(§9)佐證\cite{vmscape26}。
+\end{enumerate}
+
+同樣的論證也適用於記憶體破壞防禦(glibc 強化、ASLR/PIE)對 VMSCAPE 無效——論文的 ASLR 溶解(整體成功率 68--75\%,文獻值)正是針對編譯期緩解措施的實證反例。
+
+\subsection{Kernel 緩解措施與本機 Zen 4 驗證(Tier B)}
+
+Linux kernel 的 VMSCAPE 緩解措施系列(merge \texttt{223ba8e},2025-09)\cite{kernelvmscape} 的原理是\textbf{把 IBPB 放在正確的位置}:kernel 標記「此 CPU 剛跑過 guest」,並在 VMEXIT 後\textbf{首次回到 userspace 之前}發出 IBPB(在 QEMU 得以執行前清空預測器狀態);若 VMEXIT 未經 userspace 就重入 guest,則不發 IBPB——把 IBPB 移離快速路徑以控制開銷。cmdline 提供 \texttt{vmscape=off|ibpb|auto|force},sysfs 介面為 \texttt{/sys/devices/system/cpu/vulnerabilities/vmscape}。後續最佳化在支援 BHI\_CTRL 的 CPU(Alder Lake 及之後)上以 \texttt{clear\_bhb\_long\_loop()}(BHB 清除)取代完整 IBPB\cite{kernelvmscape}。論文的實測開銷(文獻值):Zen 4 上 UnixBench 約 1\%;fio virtio 磁碟 I/O 上 51\%(逼近無條件 IBPB-on-VMEXIT 的 57\%)——I/O 密集、裝置模擬密集的工作負載付出沉重代價,而 exit 稀少的工作負載(vhost/passthrough)代價很小。
+
+\textbf{本機組態驗證(Tier B,2026-12-15)}:本機宿主機為 AMD Ryzen 7 7800X3D(Zen 4,8C/16T,單一 NUMA 節點),kernel \texttt{7.3.6-zen1-2-zen}。第一手組態事實:
+
+\begin{itemize}
+  \item \texttt{/sys/devices/system/cpu/vulnerabilities/vmscape} $=$ ``Mitigation: IBPB before exit to userspace''——kernel 緩解措施在 \texttt{auto} 預設值下已啟用(\texttt{/proc/cmdline} 無 \texttt{vmscape=} 參數)。
+  \item \texttt{spectre\_v2} $=$ ``Enhanced / Automatic IBRS; IBPB: conditional; STIBP: always-on; PBRSB-eIBRS: Not affected; BHI: Not affected''。
+\end{itemize}
+
+此驗證的性質必須精確界定:它證明的是\textbf{kernel 端 VMSCAPE 緩解措施(auto 模式)已部署在本機},即防禦矩陣 VMSCAPE 列最後一格的本機現值;\textbf{不是}外洩量測——本專案未在任何機器上執行過 VMSCAPE PoC,「Zen 4 受影響」與「154~B/s」等數字皆是論文的文獻值(Tier A)。受控實驗設計(\texttt{vmscape=off} vs.\ auto)屬於 RQ1/RQ2 實驗階段的預先登錄項目。
+
+\subsection{剩餘缺口}
+
+VMSCAPE 緩解措施是位置正確的\textbf{軟體屏障},不是網域模型的根治。論文 §9 指出完整隔離終究需要 host/guest 網域標記(建議納入未來 Zen 修訂);且 HU 網域的 vBHI 縫隙(宿主機 user space 無 BHI 類緩解措施)在該緩解措施合併後依然存在。截至調查日(2026-12-15),未發現比 VMSCAPE 更新的旗艦級 guest$\rightarrow$host Spectre-BTI 揭露;追蹤點是 comsec.ethz.ch 與 vusec.net 的後續工作,以及 2026 年微碼是否引入 host/guest 標記。
+

@@ -1,0 +1,64 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{pifont}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+\usepackage{xurl}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Sans CJK TC}
+\setCJKmonofont{Noto Sans CJK TC}
+\setCJKsansfont{Noto Sans CJK TC}
+
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\newcommand{\pmark}{$\triangle$}
+\newcommand{\tmark}{$\bigcirc$}
+\newcommand{\na}{--}
+
+\title{QEMU/KVM 的 Guest-to-Host Escape:\\重現、量測、防禦}
+\author{G16:周劭謙、許育綸、盧人豪、鍾詠傑 (G36maid)、SOFIA\\
+國立臺灣師範大學 資訊工程學系}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+
+\renewcommand{\abstractname}{摘要}
+\renewcommand{\contentsname}{目錄}
+\renewcommand{\refname}{參考文獻}
+
+\begin{abstract}
+hypervisor 的 guest/host 隔離邊界是雲端與 NFV 基礎設施的安全基石。2026 年,
+多條完整的 QEMU/KVM guest-to-host escape 攻擊鏈被公開揭露,橫跨兩大攻擊類別:
+裝置模擬中的記憶體破壞(EDU 裝置的越界 DMA、virtio-snd 堆積溢位、NVMe Copy
+DIF/PRACT 跨 namespace 越界存取,以及 virtio-gpu 整數溢位搭配 VNC 資訊洩漏),
+與微架構側通道(VMSCAPE,CVE-2025-40300)。與此同時,部署端的防禦已逐層累積:
+QEMU \texttt{-sandbox} seccomp 過濾器、VNC 停用、glibc 堆積強化(safe-linking、
+hook 移除)、針對單一 bug 的上游修補,以及 Linux kernel 的
+IBPB-on-exit-to-userspace 緩解措施。然而文獻始終缺乏系統性的攻擊 × 防禦證據
+矩陣——沒有任何已發表的工作量測過「哪些已部署的防禦實際擋住了哪些 escape
+攻擊鏈」。
+
+本報告填補此評估缺口,並做出四項貢獻。(1)建立 2026 年五條公開揭露攻擊鏈的
+機制層級分類,並逐一分析修補邊界,釘定每條鏈的根因、修補 commit、引入版本與
+CVE 資格差異。(2)構建以文獻證據為基礎的防禦覆蓋矩陣,涵蓋五條攻擊鏈加上兩個
+kernel 端負面對照組(Januscape、ITScape)× 六個防禦層,文獻無法回答的每一格
+皆預先登錄為本專案的實驗量測目標。(3)完整推導 VMSCAPE 為何能跨越 guest/host
+邊界——不完整的分支預測器隔離模型(guest user → host user 缺口)——論證
+userspace sandbox 與微架構洩漏是正交的防禦,並在我們自己的 AMD Zen 4 主機上
+完成 kernel 端緩解措施(IBPB before exit to userspace)的組態層級驗證。
+(4)建立可重現的方法論:具原始碼溯源紀錄的釘版 QEMU 建置、防禦組態分類法、
+uv 自動化 harness 與結果分類,以及嚴格的三層證據紀律(文獻值/主機組態驗證/
+防禦邊界推導),不含任何未經實際執行取得的實驗數字。所有分析標的皆為公開且
+已修補的研究;實驗僅規劃於我們自有測試環境中執行。
+\end{abstract}
+
+\noindent\textbf{關鍵詞}:QEMU/KVM;guest-to-host escape;攻擊 × 防禦矩陣;
+seccomp;glibc 堆積強化;分支預測器隔離;VMSCAPE
+
+\tableofcontents
+\newpage
