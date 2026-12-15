@@ -12,14 +12,18 @@ zh: report.pdf
 report-en.pdf: report-en.tex
 	$(TEC) report-en.tex
 
-report.pdf: report.tex $(wildcard zh/*.tex)
-	./zh/assemble.sh
+report.pdf: report.tex
+	$(TEC) report.tex
+
+# NOTE: report.tex is the authoritative zh source (edited directly since the
+# measured-results revision); zh/parts are the historical translation chunks.
+# Rebuilding report.tex from zh/parts would revert those edits.
 
 watch-en:
 	$(TEC) -w report-en.tex
 
 watch-zh:
-	while true; do $(MAKE) --no-print-directory zh; sleep 5; done
+	$(TEC) -w report.tex
 
 clean:
 	rm -f report.pdf report-en.pdf
