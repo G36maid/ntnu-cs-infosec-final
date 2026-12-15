@@ -39,3 +39,24 @@ tmp/
 
 # regenerated host fingerprint (run setup_host.sh to refresh)
 env/host-info.txt
+
+# PoC raw run evidence (regenerable by rerunning chains/*/poc; summaries in POC.md)
+env/guest/runs/
+env/guest/iso/
+results/raw-fragments/
+
+# PoC build byproducts (module objects, binaries are rebuilt by build scripts)
+*.ko
+*.o
+*.mod
+*.mod.c
+*.cmd
+*.order
+*.symvers
+
+# guest runtime outputs (regenerated per run; recipes + payloads are committed)
+env/guest/poc-fs/*/guest-out.txt
+env/guest/poc-fs/*/*-out.txt
+env/guest/poc-fs/*/*.txt.tmp
+env/guest/poc-fs/*/dmesg.txt
+results/raw-fragments/*/__pycache__/
