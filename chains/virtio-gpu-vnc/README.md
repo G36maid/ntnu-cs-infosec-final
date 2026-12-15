@@ -10,7 +10,7 @@
 | Unpatched → patched boundary | **Unpatched**: all of **10.x** (incl. 10.0.2 / UTM) — the fix was **not backported to any 10.x**; **patched**: ≥ **QEMU 11.0.0** (2026-04-21), commits `c035d5ea` + `2a886bd` |
 | Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 1, 03 §1/§4/§5, 05 §0) |
 | Local v11.1.0 verification | ✅ **Patched (vs all of 10.x unpatched)**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/display/virtio-gpu.c:230–298` — `calc_image_hostmem()` is fully widened to `uint64_t` and gained the `size > UINT32_MAX` guard (`c035d5ea`); on failure it goes straight to `goto end`, refusing resource creation — while 10.x (incl. 10.0.2) still performs silent 32-bit `int`/`uint32_t` multiplication, with no backport. Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started` (local v11.1.0 = patched side, can first verify "blocked"; unpatched side uses 10.0.x) |
+| Repro status | `reproduced` (2026-12-15, matrix 5×10 in `results/raw-fragments/virtio-gpu-vnc.jsonl`: baseline/sandbox/seccomp-strict escaped 10/10 stage=full, vnc-off blocked 10/10, patched blocked 10/10; PoC + setup in [`POC.md`](POC.md)) |
 | Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause

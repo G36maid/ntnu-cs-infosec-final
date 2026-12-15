@@ -22,15 +22,20 @@ QEMU11 = os.path.join(ROOT, "env", "build", "qemu-v11.1.0", "rootfs", "usr", "lo
 
 QEMU_COMMITS = {}
 for ref, path in (("v10.2.0", QEMU10), ("v11.1.0", QEMU11)):
-    info = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(path))), "build-info.txt")
+    d = os.path.dirname(path)
     commit = ref
-    try:
-        with open(info) as f:
-            for line in f:
-                if line.startswith("qemu_commit="):
-                    commit = line.strip().split("=", 1)[1]
-    except OSError:
-        pass
+    for _ in range(6):
+        info = os.path.join(d, "build-info.txt")
+        if os.path.exists(info):
+            try:
+                with open(info) as f:
+                    for line in f:
+                        if line.startswith("qemu_commit="):
+                            commit = line.strip().split("=", 1)[1]
+            except OSError:
+                pass
+            break
+        d = os.path.dirname(d)
     QEMU_COMMITS[ref] = commit
 
 SANDBOX_STRICT = "-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
@@ -319,7 +324,7 @@ def main():
     }
     with open(os.path.join(run_dir, "summary.json"), "w") as f:
         json.dump({"row": row, "client": client_result, "guest_out": guest_out}, f, indent=2)
-    print("RUN_RESULT " + json.dumps(row))
+    print("RUN_RESULT " + json.dumps(row, separators=(",", ":")))
 
 
 if __name__ == "__main__":
