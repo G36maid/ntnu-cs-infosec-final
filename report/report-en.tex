@@ -187,7 +187,7 @@ Automation runs in \texttt{harness/} (a uv project): each chain $\times$ each co
 \subsection{First-hand local verification: source-level patch comparison and runtime defense testing}
 \label{sec:firsthand}
 
-Beyond the build provenance of Section~\ref{sec:build}, this project completed two additional first-hand Tier B verifications (full line-by-line comparison records in \texttt{results/patch-diff-verification.md}, 2026-12-15): a source-level before/after patch comparison against our locally pinned QEMU v11.1.0 build (commit \texttt{84f07211}, \texttt{env/build/qemu-v11.1.0/src/}), and runtime defense testing on the same binary. Both are configuration-level facts containing no attack execution results.
+Beyond the build provenance of Section~\ref{sec:build}, this project completed two additional first-hand verifications (full line-by-line comparison records in \texttt{results/patch-diff-verification.md}, 2026-12-15): a source-level before/after patch comparison against our locally pinned QEMU v11.1.0 build (commit \texttt{84f07211}, \texttt{env/build/qemu-v11.1.0/src/}), and runtime defense testing on the same binary. Both are configuration-level facts containing no attack execution results.
 
 \subsubsection{Source-level patch comparison}
 
@@ -493,7 +493,7 @@ BPI (BPRC) & Rüegge et al., USENIX Sec 2025\cite{bpi25} & --- & user$\rightarro
 
 \subsection{Why userspace sandboxing is orthogonal to VMSCAPE}
 
-This is the intersection of RQ3 and the defense matrix; the derivation chain follows (Tier C):
+This is the intersection of RQ3 and the defense matrix; the derivation chain follows:
 
 \begin{enumerate}
   \item seccomp/\texttt{-sandbox} operates on the \textbf{syscall interface}: it decides what the QEMU process may ask of the host kernel.
@@ -515,7 +515,7 @@ The Linux kernel's VMSCAPE mitigation series (merge \texttt{223ba8e}, 2025-09)\c
   \item \texttt{spectre\_v2} $=$ ``Enhanced / Automatic IBRS; IBPB: conditional; STIBP: always-on; PBRSB-eIBRS: Not affected; BHI: Not affected''.
 \end{itemize}
 
-The nature of this verification must be precisely scoped: it proves \textbf{that the kernel-side VMSCAPE mitigation (auto mode) is deployed on our machine}, i.e., the current local value of the VMSCAPE row's last cell in the defense matrix; the paper's figures ``Zen 4 affected'' and ``154~B/s'' remain literature values (Tier A).
+The nature of this verification must be precisely scoped: it proves \textbf{that the kernel-side VMSCAPE mitigation (auto mode) is deployed on our machine}, i.e., the current local value of the VMSCAPE row's last cell in the defense matrix; the paper's figures ``Zen 4 affected'' and ``154~B/s'' remain literature values.
 
 \medskip\noindent\textbf{Beyond configuration verification: the measured \texttt{vmscape-ibpb} cell (Section~\ref{sec:measured})}. We executed the ETH COMSEC artifact's workflow on this host under the running (IBPB) kernel, in two stages. \textbf{Stage A (domain-isolation probes)} (the upstream KVM-selftest vBTI workflow, adapted to the running zen kernel since a \texttt{vmscape=off} reboot was not possible): the measurement machinery works on this CPU: the toy VM runs guest code across all four domains, cache calibration and the false-positive/false-negative checks pass, and the control probe HU$\rightarrow$HU hits its secret (localized hit at \texttt{SECRET=5}, ``0100''). Under IBPB, however, the guest$\rightarrow$host-user probe (GU$\rightarrow$HU) returns \textbf{all zeros} (the primitive is blocked), and the guest-internal GU$\rightarrow$GU probe shows only uniform low-level noise. \textbf{Stage B (end-to-end attack)} ($n{=}10$, fresh 4096-byte secret and fresh LUKS container per attempt): \textbf{blocked 10/10}, 0/4096 bytes leaked in every attempt (mean 621~s; the variance is the ASLR-scan stage exhausting its search space with no signal to confirm). \textbf{Honest verdict}: because the differential half (the same probes/attack under \texttt{vmscape=off}) requires rebooting this host and was not run, the chain verdict is \emph{inconclusive without a \texttt{vmscape=off} baseline}; the blocked results are recorded as ``consistent with the IBPB mitigation'', not as a proven differential.
 
@@ -542,7 +542,7 @@ The practical implication for operators: defense selection should be decided alo
 
 \subsection{Real-world blast radius and 2026 cloud isolation incidents}
 
-The matrix (Table~\ref{tab:matrix}) is organized around ``does the defense block''; this section adds a second axis: once a defense fails, \textbf{how large is the blast radius}. Per our survey notes (project survey notes)\cite{blast26}, blast radius is determined by \textbf{the layer of the weakness $\times$ its default-enablement rate $\times$ the completeness of cross-tenant shared-state cleanup}, with differences across layers reaching orders of magnitude (Table~\ref{tab:blast}). The realistic benchmark: as of 2026-12, QEMU/KVM escape-class vulnerabilities still manifest mainly as research disclosures/CTFs/emergency patches, with no publicly confirmed large-scale in-the-wild ransomware or data exfiltration; but emergency whole-fleet livepatching, unscheduled reboots, and performance regressions (such as the VMSCAPE mitigation's 51\% overhead on I/O-intensive workloads, literature value) are already real operating costs---while genuine in-the-wild weaponization has occurred on commercial hypervisors (VMware ESXi MAESTRO, below).
+The matrix (Table~\ref{tab:matrix}) is organized around ``does the defense block''; this section adds a second axis: once a defense fails, \textbf{how large is the blast radius}. Per our survey notes\cite{blast26}, blast radius is determined by \textbf{the layer of the weakness $\times$ its default-enablement rate $\times$ the completeness of cross-tenant shared-state cleanup}, with differences across layers reaching orders of magnitude (Table~\ref{tab:blast}). The realistic benchmark: as of 2026-12, QEMU/KVM escape-class vulnerabilities still manifest mainly as research disclosures/CTFs/emergency patches, with no publicly confirmed large-scale in-the-wild ransomware or data exfiltration; but emergency whole-fleet livepatching, unscheduled reboots, and performance regressions (such as the VMSCAPE mitigation's 51\% overhead on I/O-intensive workloads, literature value) are already real operating costs---while genuine in-the-wild weaponization has occurred on commercial hypervisors (VMware ESXi MAESTRO, below).
 
 \begin{table}[htbp]
 \centering
@@ -623,7 +623,7 @@ This report measured where QEMU/KVM defenses actually hold. The pattern is consi
 For defenders, the priority ordering follows directly: patch first, remove unused attack surfaces second, and treat sandboxes as scope reduction rather than prevention. The 2026 patch landscape also shows that NVD-style tracking is no longer sufficient---several of the year's most consequential QEMU fixes shipped without a CVE. The open architectural problem is the host/guest branch-predictor domain gap that VMSCAPE exploits; closing it needs hardware domain tagging, not more userspace hardening. The glibc column and the \texttt{vmscape=off} contrast cells remain unmeasured.
 
 \section*{Acknowledgments}
-We thank Prof.\ Po-Wen Chi, course instructor at the Department of Computer Science and Information Engineering, National Taiwan Normal University (NTNU CSIE), for his guidance. This project's experimental infrastructure consists of two \texttt{uv} projects: \texttt{harness/} automates guest booting, PoC execution, and outcome recording over repeated measurements, while \texttt{analysis/} aggregates and analyzes the result data, making the reproduction pipeline rerunnable and the results traceable. We also thank the co-contributors of this project's survey notes (see our survey notes).
+We thank Prof.\ Po-Wen Chi, course instructor at the Department of Computer Science and Information Engineering, National Taiwan Normal University (NTNU CSIE), for his guidance. This project's experimental infrastructure consists of two \texttt{uv} projects: \texttt{harness/} automates guest booting, PoC execution, and outcome recording over repeated measurements, while \texttt{analysis/} aggregates and analyzes the result data, making the reproduction pipeline rerunnable and the results traceable. We also thank the co-contributors of this project's survey notes.
 
 \begin{thebibliography}{99}
 \footnotesize
