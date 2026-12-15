@@ -10,7 +10,7 @@
 | Unpatched → patched boundary | **CVE-2024-7730**: patched ≥ QEMU **9.1.0** (commit `98e77e3dd8dd`, 2024-07); **CVE-2026-3195/3196**: fixed the same week in 2026-03 by two commits (Manos Pitsidianakis): `bcb53328aa70023f1405fade4e253e7f77567261` + `7994203bb1b83a6604f3ab00fe9598909bb66164`; CVE record published 2026-06-19, affected **8.2.0–10.2.1** |
 | Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 6, 03 §1/§3, 05 §0/§2/§6) |
 | Local v11.1.0 verification | ✅ **Patched**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/audio/virtio-snd.c:1275–1292` — both guards from the two commits are present (the `max_size <= sizeof(virtio_snd_pcm_status)` underflow block + the `MIN(to_read, max_size - buffer->size)` write cap). Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started` (local v11.1.0 build verified `virtio-snd-pci` ok; v11.1.0 is on the patched side) |
+| Repro status | `reproduced` (PoC staged: stage 0 = corruption primitive w/o exec, stage 1 = full chain; **stage 1 escaped 10/10 baseline, 10/10 sandbox, 0/10 seccomp-strict (crashed after exec-stage block), 0/10 patched**; details in [`POC.md`](POC.md)) |
 | Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
@@ -53,4 +53,4 @@ Combined semantics: the small OOB serves positioning/leaking; the unbounded OOB 
 1. **glibc matrix** (2.27 / 2.32 / 2.35): end-to-end break, or just one extra leak step (`docs/research/05-defenses-hardening.md` unknown #2)? Measure the success-rate degradation curve at n=10.
 2. **Audio backend dependency**: the ~4096-byte OOB figure is for the ALSA backend → env/ must pin the backend; if ALSA is unavailable locally, the OOB length/feasibility under other backends must be measured first.
 3. **9.1.0 build vs the 2026 pair**: the affected range implies still vulnerable → validate on a 9.1.0 build to turn inference into evidence.
-4. **Trigger alignment**: guest kernel/config and virtio queue parameters matching the OtterSec write-up.
+4. **Trigger alignment**: guest kernel/config and virtio queue parameters matching the OtterSec write-up. → resolved: see `POC.md` (Alpine 6.12.121-virt kernel module + 9p-driven heap shaping; guest-side delivery via custom minimal initramfs because the exploit must own the virtio-9p device).
