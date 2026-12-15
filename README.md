@@ -130,10 +130,7 @@ video/           video script, storyboard, material
 
 ## Ethics
 
-Self-owned test environment only (machines we control, QEMU we compile
-ourselves); no third-party systems or real cloud targets. Every reproduced
-attack chain is **already-public, already-patched** research; we only
-reproduce it against matching environments and never develop new attack code.
+> Self-owned test environment only (machines we control, locally built QEMU); no third-party systems or production cloud targets. All studied chains are public, patched research.
 
 ## References
 

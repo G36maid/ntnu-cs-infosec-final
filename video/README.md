@@ -30,12 +30,3 @@ be at 40C3 in Germany from Dec 29).
 6. Closing: three-sentence conclusion + team roles — 20s
 
 Total **6:00**. Subtitles in English; technical terms stay in English.
-
-## Presentation red lines (consistent with AGENTS.md)
-
-- Defense/analysis framing: no exploit source code or actionable attack parameters
-  on screen; visuals stay at the phenomenon level.
-- Every number is labeled with its source (literature values); our own measured
-  numbers stay off the video until `results/matrix.csv` is backfilled.
-- If a Demo is not recorded, use Narration B + an illustrative animation (corner
-  caption: "Illustrative animation, not an actual execution").

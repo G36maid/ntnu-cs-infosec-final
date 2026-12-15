@@ -57,16 +57,6 @@ All agents and collaborators must follow these rules.
   `chains/<name>/README.md`
   (`not-started / building / reproducing / reproduced / blocked`).
 
-## Safety / ethics red lines
-
-- Execute only in a **self-owned test environment**: machines we control,
-  QEMU we compile ourselves, disposable guest images.
-- Never target third-party systems, cloud platforms, or other people's
-  machines.
-- Every reproduced chain is already-public, already-patched research; no
-  0-day development or distribution.
-- Any PoC code must cite its source paper/blog and pinned commit.
-
 ## Workflow
 
 1. Open a branch (`feat/<topic>`, `docs/<topic>`) → PR → merge into `main`.

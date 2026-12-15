@@ -131,10 +131,7 @@ test), and each chain's unpatched/patched refs are defined in
 `env/configs/defenses.json`; **automation + n runs**: `harness/` is a uv CLI
 that records chain/config/qemu_commit/glibc/guest image hash/outcome per run,
 with n=10 by default and outcomes classified as escaped/blocked/crashed/error
-— results are always produced by scripts, never hand-edited; **scope**: we
-reproduce only public, already-patched research in a self-owned environment,
-using publicly released exploit code, adjusting only the environment when
-aligning and writing no new attack code.
+— results are always produced by scripts, never hand-edited.
 
 **Anchor**: `harness/README.md` (field schema), `env/README.md`
 (provenance); VMSCAPE artifact pin: Zenodo 10.5281/zenodo.17376077.
@@ -159,14 +156,9 @@ error/unknown rather than forced.
 
 ## Q11 (fallback). What are your ethical boundaries?
 
-**A**: Only on machines we control, our own compiled QEMU, and disposable
-guest images; no third-party systems or cloud targets; every reproduction
-target is **already-public, already-patched** research (version comparisons
-after CVE fix commits); no 0-day development or distribution; no new attack
-code in the repo — reproduction aligns public PoCs against matching
-environments.
+**A**: All testing runs exclusively on self-owned machines with locally built QEMU and disposable guest images, targeting only public, already-patched research.
 
-**Anchor**: `AGENTS.md` safety/ethics red lines.
+**Anchor**: `README.md` Ethics section.
 
 ## Q12. Have these vulnerabilities caused real-world losses, or are they all lab PoCs?
 

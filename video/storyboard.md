@@ -7,21 +7,10 @@
 > generated: `results/figures/defense_matrix.png` (vector version
 > `results/figures/defense_matrix.pdf`), used directly in segment #4.
 
-## Presentation principles (consistent across the video)
+## Presentation principles
 
-1. **Defense/analysis framing**: this video is "reproducing public, already-patched
-   research → measuring defense effectiveness," not attack instruction. No exploit
-   source code or actionable attack parameters appear on screen; visuals stay at the
-   phenomenon level (guest shell → the effect of the command appearing on the host,
-   the block message after defenses are enabled).
-2. **Numeric integrity**: whenever a number appears (154 B/s, 68%, overhead %, etc.),
-   the frame must simultaneously label "Literature value: IEEE S&P 2026 / source
-   name". Our own measured numbers stay off the video until `results/matrix.csv`
-   is backfilled.
-3. **Demo integrity**: if Demo ①② cannot be recorded at production time, play the
-   "illustrative animation" version instead (see Narration B for each segment in
-   script.md) and caption the corner with "Illustrative animation, not an actual
-   execution".
+1. **Numeric attribution**: label literature figures with their source (e.g., IEEE S&P 2026) and distinguish them from local measurements.
+2. **Demo fallback**: if Demo ①② cannot be recorded at production time, use Narration B with an illustrative animation (corner caption: "Illustrative animation, not an actual execution").
 
 ## Storyboard
 

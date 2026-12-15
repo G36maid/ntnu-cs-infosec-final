@@ -187,9 +187,9 @@ spawn=deny,resourcecontrol=deny
 
 Automation runs in \texttt{harness/} (a uv project): each chain $\times$ each config runs $n{=}10$, with four outcome classes---\texttt{escaped} (the host achieves the expected effect), \texttt{blocked} (stopped by the defense), \texttt{crashed} (crash, counted separately), \texttt{error} (environment problems, excluded). Every run records \texttt{run\_id, chain, config, qemu\_ref/commit, glibc, guest\_image\_hash, timestamp, evidence\_path}; raw logs go to \texttt{results/raw/} (gitignored) and aggregates to \texttt{results/matrix.csv}. Per repository discipline: \textbf{rerun scripts rather than hand-editing transcripts}; Python always via \texttt{uv run}.
 
-\subsection{Scope, ethics, and boundaries}
+\subsection{Scope and ethics}
 
-Ethical red lines (repo \texttt{AGENTS.md}): run only in our own test environment (machines we control, QEMU we build ourselves, disposable guest images); never target third-party systems, cloud platforms, or other people's machines; every reproduction target is public, already-patched research; PoC code credits its source paper/writeup and commit pinning; no 0-day development or distribution. This report is a defense-oriented analysis: the mechanism descriptions in Sections~\ref{sec:chains} and~\ref{sec:vmscape} stay at ``patch analysis / paper summary'' granularity and \textbf{contain no exploit code, no actionable attack parameters, and no trigger configuration details}---full trigger conditions exist only in the cited original public sources.
+All experiments and source audits run in a self-owned local test environment (machines we control, locally built QEMU, disposable guest images) against public, already-patched research. Mechanism discussions in Sections~\ref{sec:chains} and~\ref{sec:vmscape} focus on root cause, patch boundaries, and defense interactions, citing the original public sources for full technical details.
 
 \section{Escape Classes and Patch Boundary Analysis}\label{sec:chains}
 
@@ -550,10 +550,6 @@ Summarizing this section: \textbf{the blast radius of a QEMU userspace escape ca
   \item \textbf{Literature dependence}: the strength of matrix cells is bounded by the original writeups' verification environments (e.g., the ThreatBook chain on v11.1.0-rc3, TCG); some figures (VMSCAPE's 154~B/s, etc.) were obtained on the paper's specific baseline (Ubuntu 25.10 / kernel 6.8.0-85 / QEMU 10.0.2) and may not extrapolate to all deployments.
   \item \textbf{Data-source completeness}: the CVE catalog was cross-checked against NVD/GitLab/oss-security/writeups; after the 2026 narrowing of the CVE channel, further CVE-less disclosures may remain uncataloged.
 \end{enumerate}
-
-\subsection{Ethics restated}
-
-This project executes only in its own test environment (machines we control, QEMU we build ourselves, disposable guest images); it never targets third-party systems, cloud platforms, or other people's machines; every reproduction target is public, already-patched research; no 0-day development or distribution; PoC code credits its source paper/writeup and commit pinning. This report contains no exploit code and no actionable attack instructions; mechanism descriptions stay at patch-analysis and paper-summary granularity. The defense-oriented positioning (reproduce $\rightarrow$ measure $\rightarrow$ \textbf{defend}) runs through the entire experimental design.
 
 \subsection{Future work}
 

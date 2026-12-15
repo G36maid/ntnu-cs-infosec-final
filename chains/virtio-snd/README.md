@@ -53,4 +53,4 @@ Combined semantics: the small OOB serves positioning/leaking; the unbounded OOB 
 1. **glibc matrix** (2.27 / 2.32 / 2.35): end-to-end break, or just one extra leak step (`docs/research/05-defenses-hardening.md` unknown #2)? Measure the success-rate degradation curve at n=10.
 2. **Audio backend dependency**: the ~4096-byte OOB figure is for the ALSA backend → env/ must pin the backend; if ALSA is unavailable locally, the OOB length/feasibility under other backends must be measured first.
 3. **9.1.0 build vs the 2026 pair**: the affected range implies still vulnerable → validate on a 9.1.0 build to turn inference into evidence.
-4. **Trigger alignment**: guest kernel/config, virtio queue parameters (see existing README notes); the exploit is public code — alignment adjusts environment only, no new attack code (repo red line).
+4. **Trigger alignment**: guest kernel/config and virtio queue parameters matching the OtterSec write-up.
