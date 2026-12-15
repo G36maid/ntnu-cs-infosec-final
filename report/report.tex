@@ -187,10 +187,6 @@ spawn=deny,resourcecontrol=deny
 
 Automation runs in \texttt{harness/} (a uv project): each chain $\times$ each config runs $n{=}10$, with four outcome classes---\texttt{escaped} (the host achieves the expected effect), \texttt{blocked} (stopped by the defense), \texttt{crashed} (crash, counted separately), \texttt{error} (environment problems, excluded). Every run records \texttt{run\_id, chain, config, qemu\_ref/commit, glibc, guest\_image\_hash, timestamp, evidence\_path}; raw logs go to \texttt{results/raw/} (gitignored) and aggregates to \texttt{results/matrix.csv}. Per repository discipline: \textbf{rerun scripts rather than hand-editing transcripts}; Python always via \texttt{uv run}.
 
-\subsection{Scope and ethics}
-
-All experiments and source audits run in a self-owned local test environment (machines we control, locally built QEMU, disposable guest images) against public, already-patched research. Mechanism discussions in Sections~\ref{sec:chains} and~\ref{sec:vmscape} focus on root cause, patch boundaries, and defense interactions, citing the original public sources for full technical details.
-
 \section{Escape Classes and Patch Boundary Analysis}\label{sec:chains}
 
 This section summarizes the five publicly disclosed 2026 chains at the mechanism level and locates their patch boundaries. Table~\ref{tab:patch} gives the overview; mechanism descriptions stay at the analysis granularity declared in Section~\ref{sec:method}.

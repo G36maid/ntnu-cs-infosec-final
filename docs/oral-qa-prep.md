@@ -42,12 +42,9 @@ moving into the kernel).
 **breaking out of the VM boundary to obtain host-side execution or data** —
 on the _host side_. The risk changes qualitatively, not quantitatively: all
 tenants on a cloud physical machine share the same QEMU process and kernel,
-so one low-privilege tenant escaping can reach its neighbors. We only touch
-public, already-patched research and reproduce only on our own compiled QEMU
-and disposable guest images; we do not create and do not have 0-days.
+so one low-privilege tenant escaping can reach its neighbors.
 
-**Anchor**: `AGENTS.md` safety red lines;
-`docs/research/06-blast-radius-real-world-impact.md` (layered blast radius:
+**Anchor**: `docs/research/06-blast-radius-real-world-impact.md` (layered blast radius:
 QEMU user process vs Ring 0).
 
 ## Q4. What attack class does each of the five chains represent?
@@ -153,12 +150,6 @@ error/unknown rather than forced.
 
 **Anchor**: the Repro status field in each chain README;
 `results/matrix.csv` (framework ready).
-
-## Q11 (fallback). What are your ethical boundaries?
-
-**A**: All testing runs exclusively on self-owned machines with locally built QEMU and disposable guest images, targeting only public, already-patched research.
-
-**Anchor**: `README.md` Ethics section.
 
 ## Q12. Have these vulnerabilities caused real-world losses, or are they all lab PoCs?
 
