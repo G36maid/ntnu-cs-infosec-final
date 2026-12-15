@@ -302,7 +302,7 @@ Placing the five chains side by side reveals three architectural differences tha
 
 \begin{enumerate}
   \item \textbf{The location of the weakness determines the location of the defense}: the four device chains root in QEMU userspace (patch $=$ QEMU commit); VMSCAPE roots in the microarchitectural domain model (patch $=$ kernel mitigation $+$ future hardware domain tagging). The negative controls (Januscape/ITScape) root in the host kernel, where no QEMU-layer defense is effective.
-  \item \textbf{Patch boundaries are heterogeneous}: some chains are a single commit (edu, nvme-dif), some are patch series (virtio-snd: the double boundary of the 9.1.0 initial fix $+$ 2026-03 completion), some are version gates (virtio-gpu only in 11.0.0), and some are ``QEMU-independent'' (VMSCAPE). The matrix's \texttt{patched} column must therefore be defined per chain; a single ``latest version'' axis cannot express it.
+  \item \textbf{Patch boundaries are heterogeneous}: some chains are a single commit (edu, nvme-dif), some are patch series (virtio-snd: the double boundary of the 9.1.0 initial fix $+$ 2026-03 completion), some are version gates (virtio-gpu only in 11.0.0, backported to stable-10.2 in v10.2.3), and some are ``QEMU-independent'' (VMSCAPE). The matrix's \texttt{patched} column must therefore be defined per chain; a single ``latest version'' axis cannot express it.
   \item \textbf{CVE eligibility is decoupled from real risk}: the three most complete QEMU escapes of 2026 (the two NVMe chains, CXL) have no CVE (a narrowed security boundary), while a CVE record does not imply a complete writeup. The matrix's data sources must mix NVD/GitLab/oss-security/writeups.
 \end{enumerate}
 
@@ -431,7 +431,7 @@ VMSCAPE & kernel IBPB-on-exit & 10 & 0 & 10 & 0 & 621.3 \\
 
 \section{Why VMSCAPE Crosses the Boundary (RQ3)}\label{sec:vmscape}
 
-This section explains why VMSCAPE (Graf, Rüegge, Hajiabadi, Razavi; IEEE S\&P 2026; ETH Zurich)\cite{vmscape26} can cross the guest/host boundary. All quantitative values in this section are the paper's; the host verification at the end of the section is configuration-level fact (Tier B).
+This section explains why VMSCAPE (Graf, Rüegge, Hajiabadi, Razavi; IEEE S\&P 2026; ETH Zurich)\cite{vmscape26} can cross the guest/host boundary. All quantitative values in this section are the paper's; the host verification at the end of the section is configuration-level fact.
 
 \subsection{Threat model and domain enumeration}
 
@@ -557,7 +557,7 @@ Test-only / non-default devices (EDU\cite{xchg26}, CXL QEMUtiny\cite{qemutiny26}
 \addlinespace
 Feature-specific / non-default-configured devices (NVMe DIF/PRACT\cite{nvmedef4173}, virtio-snd\cite{ottersec26}) & Requires specific multi-namespace $+$ DIF/PRACT, or an attached virtual sound card & QEMU user process (a single VM's process) & Low-to-medium (desktop virtualization / bespoke clouds) & Cloud IaaS rarely attaches sound cards; with sVirt/SELinux on, the escapee is confined to a single VM context and cannot directly move laterally to neighbor VMs \\
 \addlinespace
-High-frequency headless cloud / desktop devices (virtio-gpu$+$VNC\cite{madbugs}, 9pfs\cite{cve93834}) & VNC commonly on in Proxmox/OpenStack/libvirt headless; macOS UTM uses 10.0.2 (unbackported) & QEMU user process (9pfs reads/writes host files directly) & Medium (self-hosted private clouds, VPS, developers' local UTM) & The missing 10.x backport leaves many downstream distributions and desktop users exposed long-term; requires manual major-version upgrades, or disabling VNC / switching to virtiofsd \\
+High-frequency headless cloud / desktop devices (virtio-gpu$+$VNC\cite{madbugs}, 9pfs\cite{cve93834}) & VNC commonly on in Proxmox/OpenStack/libvirt headless; macOS UTM uses 10.0.2 (predates the stable-10.2 backport) & QEMU user process (9pfs reads/writes host files directly) & Medium (self-hosted private clouds, VPS, developers' local UTM) & The 10.x backport gap (closed only in v10.2.3) leaves many downstream distributions and desktop users exposed long-term; requires manual major-version upgrades, or disabling VNC / switching to virtiofsd \\
 \addlinespace
 Host kernel subsystems (Januscape\cite{januscape}, Zapscape, ITScape\cite{itscape}, Vghost\cite{vghost26}, PwnEscape\cite{nebusec26}) & KVM/x86, arm64, virtio-net/TAP are all core default paths (Januscape/Zapscape need nested virt) & \textbf{Host kernel Ring 0 (root)} & \textbf{Massive (every tenant on the physical machine falls $+$ across cloud stacks)} & Neither \texttt{-sandbox}, nor SELinux, nor even switching to Firecracker (Rust VMM) can block it; DigitalOcean, Proxmox, and major Linux distributions were forced into emergency livepatching (KernelCare) or reboots; a single low-privilege tenant can crash the whole node (kernel panic) or steal all neighbor VMs' data \\
 \addlinespace
