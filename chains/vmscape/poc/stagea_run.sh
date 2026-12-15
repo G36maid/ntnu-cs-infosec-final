@@ -13,6 +13,9 @@ ROUNDS="${ROUNDS:-10}"
 
 mkdir -p "$RUNS"
 
+cat /sys/devices/system/cpu/vulnerabilities/vmscape
+cat /proc/cmdline
+
 docker run --rm --privileged --network none --device /dev/kvm \
     -v "$ARTIFACT:/work" -w /work \
     vmscape-analysis:questing bash -c '
