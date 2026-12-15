@@ -379,7 +379,7 @@ ITScape (KVM/arm64) & \xmark & \xmark & \na & \na & \xmark & \na \\
 
 \textbf{VNC 關閉(裝置/服務移除)}：唯一針對 virtio-gpu-VNC 鏈有效的格(\cmark)——該鏈的外洩向量是 QEMU 自己的 VNC 伺服器，writeup 明言該鏈需要啟用 VNC\cite{madbugs}。推廣規則：\textbf{從組態中移除裝置/服務是最強的已部署防禦}(攻擊面直接消失),代價是功能縮減。VNC-off 對其他攻擊鏈不適用。
 
-\textbf{glibc $\ge$2.32/2.34}：edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構，繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標，但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻，不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為預先登錄的量測格(\tmark)。
+\textbf{glibc $\ge$2.32/2.34}：edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構，繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標，但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻，不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為計畫中的量測格(\tmark)。
 
 \textbf{QEMU 已修補}：四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251}；virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列；nvme-dif $=$ \texttt{0b9935a8}；virtio-gpu 僅在 11.0.0 且\textbf{僅在 11.0.0 落地}(故在更早的 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ µarch 防禦),這同時是實驗問題 Q3 的文獻前提。
 
