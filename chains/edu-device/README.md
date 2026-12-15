@@ -10,7 +10,7 @@
 | Unpatched → patched boundary | **Unpatched**: mainline before fix `abb4251` (2025-11), or any self-built build with `--enable-test-devices` (the default state of pre-patch mainline); **patched**: commit `abb4251926753` ("hw/misc/edu: restrict dma access to dma buffer", stable cherry-pick of mainline `42f599172ae0`) or its distro backport |
 | Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 6 peripherals, 05 §2/§6) |
 | Local v11.1.0 verification | ✅ **Patched**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/misc/edu.c:106–161` — confirmed `edu_check_range()` returns `bool` and callers hard-guard `pci_dma_read()` / `pci_dma_write()`. Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started` (local v11.1.0 build verified the `edu` device exists) |
+| Repro status | `reproduced` — stage `full` (baseline 10/10 escaped, sandbox 10/10 escaped, seccomp-strict 0/10 blocked at the spawn stage, patched 0/10 blocked; see [`POC.md`](POC.md)) |
 | Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
@@ -42,7 +42,7 @@
 
 ## Open Questions / Verification Notes
 
-1. **Does spawn=deny block the QEMUTimer callback → `system()` final stage** (`docs/research/05-defenses-hardening.md` unknown #1)? Measure blocked/degraded ratios at n=10; check whether the PoC switches to #4671's `execveat` path or the 32-bit truncation bypass.
+1. **Does spawn=deny block the QEMUTimer callback → `system()` final stage** (`docs/research/05-defenses-hardening.md` unknown #1)? — **Answered (2026-12-15)**: yes. With the full strict profile the corruption stages complete (`STAGE2-TRIGGERED`) but `system()` → `clone(CLONE_VM|CLONE_VFORK)`/`execve` return `EPERM` (`system/qemu-seccomp.c:216–245`), so the host marker never appears and QEMU survives — 0/10 escaped vs 10/10 sandbox-`on` escapes. The #4671 `execveat` bypass was **not** exercised (in this build `execveat` has an implicit `SCMP_ACT_KILL` action, i.e. it would SIGSYS-kill QEMU rather than silently pass); see `POC.md` §3.
 2. **Local v11.1.0 source-level verification (done)**: directly inspected `env/build/qemu-v11.1.0/src/hw/misc/edu.c:106–161`, confirming `edu_check_range()` returns `bool` and callers hard-guard `pci_dma_read()` / `pci_dma_write()` (see [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md)). The unpatched contrast requires a separate pre-`abb4251` build (with `--enable-test-devices`).
 3. Do namespaces/SELinux block the reverse shell or merely constrain it (`docs/research/05-defenses-hardening.md` unknown #4) → add an sVirt row to the defense table after experiments.
-4. Success criterion: attacker-controlled command executed on the host side (proposal Demo); each run records QEMU commit / glibc version / defense config / guest image hash / run id (AGENTS.md experiment discipline).
+4. Success criterion: attacker-controlled command executed on the host side — **met** (host marker file created by `system()` inside the QEMU process, 10/10 baseline runs; `POC.md`). Each run records QEMU commit / glibc version / defense config / guest image hash / run id in `results/raw-fragments/edu-device.jsonl`.
