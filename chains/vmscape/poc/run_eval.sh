@@ -9,7 +9,7 @@ FRAG="$ROOT/results/raw-fragments"
 PINS="$ARTIFACT/pins.json"
 N="${1:-10}"
 CHAIN="vmscape"
-CONFIG="vmscape-ibpb"
+CONFIG="${CONFIG:-vmscape-ibpb}"
 
 mkdir -p "$RUNS" "$FRAG"
 
