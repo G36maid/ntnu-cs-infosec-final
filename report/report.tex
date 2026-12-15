@@ -174,7 +174,7 @@ VMSCAPE 的核心洞見(詳見第~\ref{sec:vmscape} 節)是：此模型把 hyper
   \item \textbf{Tier A(文獻值)}：取自已發表論文、官方文件或原始 writeup 的量化數值與定性結論(例如 VMSCAPE 的 154~B/s、ThreatBook 鏈的 7/7)。引用時必標明來源；本報告\textbf{絕不}將其呈現為自身的測量結果。
   \item \textbf{Tier B(宿主機/建置驗證)}：在我們自己的機器上第一手驗證的\textbf{組態層級}事實(CPU/核心/QEMU 版本、sysfs 緩解措施狀態、裝置建置可用性、建置溯源紀錄)。Tier B 不包含任何攻擊執行結果。
   \item \textbf{Tier C(防禦邊界推導)}：由 Tier A 機制事實 $+$ 程式碼位置出發的邏輯推導(例如「seccomp 過濾系統呼叫且不改變快取狀態，因此對微架構洩漏無效」)。推導鏈在文中明確陳述。
-  \item \textbf{Tier M(實測重現)}：2026-12-15 在我們自己的宿主機上執行計畫實驗所得的結果——260 筆可溯源執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格（每格 $n{=}10$ 次全新 QEMU 執行，並依第~\ref{sec:method} 節的結果分類歸類），其餘 80 筆為版面掃描、校準與探針等輔助執行。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄(依本專案的驗證合約);實測格彙整於 \texttt{results/matrix.csv}。
+  \item \textbf{Tier M(實測重現)}：2026-12-15 在我們自己的宿主機上執行重現實驗所得的結果——260 筆可溯源執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格（每格 $n{=}10$ 次全新 QEMU 執行，並依第~\ref{sec:method} 節的結果分類歸類），其餘 80 筆為版面掃描、校準與探針等輔助執行。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄(依本專案的驗證合約);實測格彙整於 \texttt{results/matrix.csv}。
 \end{itemize}
 
 截至 2026-12-15,重現已執行完畢：5 條鏈中有 4 條達到 \textbf{full} 階段(宿主機上的端對端 oracle),且 \texttt{vmscape-ibpb} 防禦格已實測(第~\ref{sec:measured} 節)。glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格仍未量測。據此，本報告\textbf{僅}對實際執行過的格呈現實測數字，文獻值一律標示為文獻值,且絕不互相替代或外推。
@@ -383,7 +383,7 @@ ITScape (KVM/arm64) & \xmark & \xmark & \na & \na & \xmark & \na \\
 
 \textbf{glibc $\ge$2.32/2.34}：edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構，繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標，但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻，不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為計畫中的量測格(\tmark)。
 
-\textbf{QEMU 已修補}：四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251}；virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列；nvme-dif $=$ \texttt{0b9935a8}；virtio-gpu 於 11.0.0 落地且回移植至 stable-10.2(v10.2.3)(故在更早的 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ µarch 防禦),這同時是實驗問題 Q3 的文獻前提。
+\textbf{QEMU 已修補}：四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251}；virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列；nvme-dif $=$ \texttt{0b9935a8}；virtio-gpu 於 11.0.0 落地且回移植至 stable-10.2(v10.2.3)(故在更早的 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ microarchitectural 防禦),這同時是實驗問題 Q3 的文獻前提。
 
 \textbf{kernel IBPB-on-exit}：僅對 VMSCAPE 有效(\cmark;機制與本機驗證見 \ref{sec:vmscape} 節),且現已\textbf{實測}：在已啟用的緩解措施下，全部 10 次端對端嘗試皆遭阻擋(第~\ref{sec:measured} 節)。對 Januscape/ITScape 不適用——它們是 kernel UAF,不是微架構外洩，其修補是 kernel commit(\texttt{81ccda30\allowbreak b4e8}、\texttt{13031fb6\allowbreak b835})。
 
@@ -402,7 +402,7 @@ Januscape(CVE-2026-53359,KVM/x86 shadow MMU UAF,已 16 年、曾於 Google kvmCT
 \begin{enumerate}
   \item[\textbf{Q1}] \texttt{spawn=deny} 是否真的擋下 edu 鏈的 \texttt{system()} 階段(考量 \#4671 的 \texttt{execveat} 繞過)?
   \item[\textbf{Q2}] glibc $\ge$2.32 是端對端打斷 virtio-snd 鏈，還是只多加一步外洩(公開攻擊鏈在 2.43 上已可成功；預期為後者)?
-  \item[\textbf{Q3}] 已修補的 10.x QEMU $+$ 未修補 guest 是否仍可經 VMSCAPE 外洩(修補 $\ne$ µarch 防禦的實證)?
+  \item[\textbf{Q3}] 已修補的 10.x QEMU $+$ 未修補 guest 是否仍可經 VMSCAPE 外洩(修補 $\ne$ microarchitectural 防禦的實證)?
   \item[\textbf{Q4}] namespace/cgroup/SELinux 能擋下 reverse shell,還是只約束其能力？
   \item[\textbf{Q5}] 有任何攻擊鏈能在完整 seccomp 設定檔(含其執行階段所需的系統呼叫)下存活？
 \end{enumerate}
