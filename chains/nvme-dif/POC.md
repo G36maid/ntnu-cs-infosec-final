@@ -20,12 +20,14 @@ fix commit `0b9935a8`. Two staged PoCs:
 Stage reached: **`oob`** (with controlled arbitrary-value OOB write proven).
 The writeup's full hijack (leak → heap groom → overwrite e1000
 `PCIDevice.config_write` at `E+0x518` → `g_free(E)` → reclaim → `system()`)
-is **not completed**: in our build's heap layout the e1000 device state sits
-~9.5 MB past the bounce-buffer chunk, far outside the ≤ ~135 KB window the
+is **not completed**: in our builds' heap layouts the e1000 device state sits
++3.4 MB to +13 MB past the bounce-buffer chunk (best case: e1000 realized
+first + `mssrl=252` → +3,412,048), far outside the ≤ ~259 KB window the
 OOB metadata pointer can reach (`mbounce = bounce + 1024·nlb`, `nlb ≤ mssrl
-= 128`). ThreatBook's v11.1.0-rc3 build had `E ≈ bounce+100168` (adjacent
-chunk); the reachability of the hijack target is heap-layout- and
-build-dependent, and we did not reproduce that grooming. All offsets that
+≤ 252` for a brk-heap bounce). ThreatBook's v11.1.0-rc3 build had
+`E ≈ bounce+100168` (adjacent chunk); the reachability of the hijack target
+is heap-layout- and build-dependent, and we did not reproduce that grooming
+(5 builds × ~20 configs swept, see the sweep section below). All offsets that
 are build-independent were verified locally (see Calibration below).
 
 ## Pin / build route
@@ -82,6 +84,7 @@ all verified against the local build):
 | `launch.sh` | QEMU launcher with the vulnerable two-namespace config + e1000; takes defense flags as extra args |
 | `drive_run.py` | one-run harness: boot, serial drive, guest-out collection, host-side memory verification (`/proc/<pid>/mem` via `pread`), outcome classification, JSONL row |
 | `run.sh` | matrix runner: `run.sh b` = 4 cells × n=10 (baseline / sandbox / seccomp-strict / patched) |
+| `sweep.sh` + `sweep_report.py` | version/config sweep: per-build heap calibration (`drive_run.py --calibrate --stage b`) + reachability report (JSONL → build × config × `E − bounce` × in-window table) |
 
 PoC-B mechanics: cell *j* of the OOB window carries
 `{guard: CRC16-t10dif(source block j), apptag: cdw15, reftag: cdw14+j}` —
@@ -102,12 +105,26 @@ i.e. the guest-chosen value really landed at the OOB window position
   local tree) — matches the writeup's `E+0x518` target exactly.
 - `g_free@plt` PIE offset = `0x355a80` (both v11.1.0 and the cherry build);
   host libc `system` offset = `0x54740` (glibc 2.44).
-- Heap layout (deterministic across runs, measured via `/proc/pid/mem`
-  bounce-pattern + e1000 PCI-ID scans): e1000 state candidates at
-  `bounce − 0x4d1c40 / + 0x90a638 / + 0xb69cb0` — i.e. **not within reach**
-  of the OOB window; no function pointers inside `bounce .. bounce+384K`.
-  ⇒ `config_write` hijack not reachable in this layout; documented as the
-  boundary of this reproduction.
+- Heap layout (measured via `/proc/pid/mem`): the e1000 `PCIDevice` state sits at
+  **bounce + 11,825,136** on stock v11.1.0 — far outside the ≤ ~259 KB window
+  the OOB metadata pointer can reach (`mbounce = bounce + 1024·nlb`, `nlb ≤
+  mssrl`, and `blen = mssrl·520` must stay ≤ 128 KB so the bounce allocation is
+  served from the brk heap rather than mmap, giving `mssrl ≤ 252` and a maximum
+  reach of `1024·252 + 8·125 ≈ 259,056` bytes past `bounce`). ⇒ `config_write`
+  hijack not reachable in this layout; documented as the boundary of this
+  reproduction (full sweep and methodology correction below).
+- **Methodology correction (2026-12-15 sweep)**: an earlier calibration bullet
+  claimed e1000 candidates at `bounce − 0x4d1c40 / +0x90a638 / +0xb69cb0` based
+  on raw `E_SIG` (vendor/device byte) scans — those hits are the **config
+  buffers** (`pci_dev->config = g_malloc0(config_size)` is a separate
+  allocation in these trees), not the device state. The corrected locator
+  finds the back-pointer to the config buffer inside `PCIDevice`
+  (`offsetof(PCIDevice, config)`: 0xa8 with `config_write` at 0x518 on
+  v11.1.x; 0xa0 / 0x508 on v10.2.x — probe-compiled per tree) and validates it
+  by `config_write` holding a QEMU `.text` pointer (the registered
+  `pci_default_write_config`) plus heap pointers at the adjacent
+  `cmask`/`wmask` fields. Exactly one such state exists per process
+  (single `-device e1000`).
 
 ## Oracle / outcome taxonomy
 
@@ -206,9 +223,91 @@ purely by the upstream commit (our cherry build). Config discipline
 controller) is the structural mitigation available to operators who cannot
 rely on advisory-driven patching.
 
+## Version/config sweep for full escape (2026-12-15)
+
+The writeup's full hijack requires the e1000 `PCIDevice.config_write` field
+(`E+0x518`) to land inside the guest-reachable OOB window
+`[bounce + 1024·nlb, bounce + 1024·nlb + 8·cells]` with `nlb ≤ mssrl`. A sweep
+over builds and launcher/config knobs measured the true `E − bounce` delta per
+configuration (corrected back-pointer methodology; raw rows:
+`results/raw-fragments/nvme-dif.jsonl` run-ids `nvme-dif-sweep-*`, evidence
+under `env/guest/runs/nvme-dif/`). Tools: `poc/sweep.sh` (calibration runner),
+`poc/sweep_report.py` (reachability report), `launch.sh` knobs `E1000_FIRST`,
+`NS1_OPTS`/`NS2_OPTS` (e.g. `mssrl=252`), `ACCEL`.
+
+Reachability condition: exists `nlb ∈ [4, mssrl]` and cell `j` with
+`E + 0x518 − bounce = 1024·nlb + 8·j`, `j ≤ ⌈nlb/2⌉ − 1` and the crafted source
+block in range (`2j + 2 ≤ nlb`); with `mssrl = 252` this means
+`E + 0x518 − bounce ∈ [4 KB, ≈259 KB]` and 8-byte alignment (`j` odd).
+
+| Build | Config (kvm, default `-m 2048` unless noted) | E − bounce (bytes) | in window? |
+| --- | --- | --- | --- |
+| v11.1.0 `84f07211` | default (`mssrl=128`, e1000 last) | +11,825,136 | no |
+| v11.1.0 | TCG | +12,862,912 | no |
+| v11.1.0 | mssrl=252 | +12,087,744 | no |
+| v11.1.0 | `-m 512` | +8,368,864 | no |
+| v11.1.0 | `-m 4096` | +10,292,256 | no |
+| v11.1.0 | RAM via `/dev/shm` backend | +11,956,224 | no |
+| v11.1.0 | e1000 first, mssrl=175 | +11,267,664 | no |
+| v11.1.0 | e1000 first, default | +7,676,352 | no |
+| v11.1.0 | e1000 first, mssrl=180/200/210/220/230/240 | +11,267,664 | no |
+| v11.1.0 | e1000 first, mssrl=190/190b | crashed midrun (SIGABRT, OOB window lands on live heap) | — |
+| v11.1.0 | e1000 first, mssrl=250/252 | **+3,412,048** (bimodal: also +11,267,664, see below) | no |
+| v11.1.0 | e1st mssrl252 + `-nodefaults` | +8,834,592 | no |
+| v11.1.0 | e1st mssrl252 + `-m 512` | +11,267,632 | no |
+| v11.1.0 | e1st mssrl252 + `-smp 1` / `-smp 4` | +11,005,472 / +11,005,584 | no |
+| v11.1.0 | e1st mssrl252 + TCG | +12,042,640 | no |
+| v11.1.0-rc3 `3e3ccab1` (ThreatBook's version) | default | +8,368,928 | no |
+| v11.1.0-rc3 | TCG | +12,994,112 | no |
+| v11.1.0-rc3 | e1st mssrl252 + TCG / `-nodefaults` | +12,173,856 / +8,846,144 | no |
+| v10.2.0 `69810472` | e1st mssrl252 | +3,412,160 | no |
+| v10.2.0 | e1st mssrl252 + TCG / `-nodefaults` | +12,158,624 / +8,848,352 | no |
+| v11.0.2 `1a02d1d0` | e1st mssrl252 | +3,412,240 | no |
+| v11.0.2 | e1st mssrl252 + TCG / `-nodefaults` | +12,288,160 / +8,846,688 | no |
+| 10.2.50 `ece40881` (2026-02-13 master) | e1st mssrl252 | +11,007,424 | no |
+| 10.2.50 | e1st mssrl252 + TCG / `-nodefaults` | +11,588,784 / +8,979,024 | no |
+
+**Best case: e1000 first + `mssrl=252` → `E − bounce ≈ +3.41 MB`, still ~13×
+beyond the maximum ≈259 KB reach. Full escape not achieved on any tested
+build/config; stage stays `oob-controlled`.**
+
+### Why the gap is structural (hole-layout analysis)
+
+Live malloc-arena walks during a stage-B run (v11.1.0, e1000-first + mssrl=252):
+
+- The main arena (~19.9 MB) is **fully packed** around E: a chunk walk from the
+  bounce chunk up past E shows only tiny (<0x70 B) free chunks within ±300 KB
+  of E. No allocation of the bounce's size class can ever land near E.
+- The bounce `g_malloc(blen)` is served by best-fit from a free hole
+  ≈3.41 MB below E (mode A) or ≈11.27 MB below E (mode B) — the layout is
+  **bimodal run-to-run** (async-completion interleaving; 2× mode A, 1× mode B
+  in a 3-run stability check). Both modes are unreachable.
+- Scanning **all** PCI device states (e1000, VGA, PIIX3/IDE/PM via config
+  buffer back-pointers) places every other device **below** the bounce chunk
+  (VGA at bounce −2.45 MB, PIIX3/IDE/PM at −6.5 MB) or at the e1000 position;
+  no hijack target exists inside `[bounce + 4 KB, bounce + 259 KB]`.
+- Raising `blen` beyond 128 KB (mssrl > 252) moves the bounce into an mmap'd
+  chunk (or, with a raised dynamic mmap threshold, to the top chunk **above**
+  E) — both keep E unreachable since the OOB window only extends upward from
+  `bounce`.
+
+### What reproducing the 7/7 would additionally require
+
+- ThreatBook's environment placed `E ≈ bounce + 100,168` — i.e. the bounce
+  allocation landing in a hole directly below the device states. None of the
+  5 local builds (minimal `./configure` with `--disable-gtk/sdl/spice`,
+  glibc 2.44, this guest boot flow) produces that layout; their Ubuntu
+  distro-style build (different device set/modules, different glibc malloc
+  history) plausibly does.
+- Stages 5–7 of the chain (config-write trigger → `g_free(E)` → reclaim via
+  ns2 WRITE with fake device image → IO-BAR `outl` → `system()`) are not
+  implemented in `poc/payload.c`; reaching `stage: full` would need that
+  port plus per-build calibration of `g_free@plt`/libc `system` offsets.
+
 ## Reproduction status
 
 `reproduced` at stage `oob` (PoC-A deterministic; PoC-B controlled OOB write
 host-verified on every baseline/sandbox/seccomp-strict run). Full
 `system()` execution **not reproduced** — blocked by heap-layout-dependent
-target reachability (see Calibration), not by any defense mechanism.
+target reachability (see Calibration and the 2026-12-15 version/config
+sweep below), not by any defense mechanism.
