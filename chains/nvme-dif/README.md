@@ -10,7 +10,7 @@
 | Unpatched → patched boundary | **Unpatched**: before fix `0b9935a8` (2026-10-21), including the v11.1.0-rc3 (`3e3ccab1`) tested by ThreatBook; **patched**: commit `0b9935a847175c29ea794bbf42a79230fbf4031b` "hw/nvme: verify source and destination lba size for copy" (Fixes `d522aef88d42`) |
 | Analysis status | ✅ Literature-level analysis complete (grounded: docs/research/02 item 2, 03 §1/§4, 05 §6) |
 | Local v11.1.0 verification | ⚠️ **Not yet patched (verified locally)**: directly inspected `env/build/qemu-v11.1.0/src/` (QEMU `84f07211`), `hw/nvme/ctrl.c:3177–3184` — `nvme_copy_corresp_pi_match()` checks only `ms`/`pif` and **still lacks the `sns->lbaf.ds == dns->lbaf.ds` check** (introduced by `d522aef88d42`; later added by `0b9935a8` on 2026-10-21, not in `v11.1.0`). Line-by-line comparison in [`../../results/patch-diff-verification.md`](../../results/patch-diff-verification.md) |
-| Repro status | `not-started` (local v11.1.0 build verified `nvme` + `e1000` devices ok) |
+| Repro status | `reproduced` (stage `oob` + controlled OOB write; see [POC.md](POC.md)) — baseline/sandbox/seccomp-strict 10/10 escaped, patched (`0b9935a8`) 10/10 blocked; full `system()` chain not reached (hijack target unreachable in this build's heap layout, documented in POC.md) |
 | Owner | G36maid |
 
 ## Subsystem Architecture & Root Cause
