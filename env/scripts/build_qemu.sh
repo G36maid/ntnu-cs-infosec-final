@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QEMU_REF="${1:-v11.1.0}"
 OUT="${2:-$ROOT/build/qemu-${QEMU_REF}}"
 SRC="$OUT/src"
-JOBS="$(nproc)"
+JOBS="${QEMU_BUILD_JOBS:-$(nproc)}"
 BUILD_INFO="$OUT/build-info.txt"
 CONF_ARGS=(
   --target-list=x86_64-softmmu
@@ -43,9 +43,16 @@ setup_ccache() {
 
 fetch_source() {
   if [[ ! -d "$SRC/.git" ]]; then
-    git clone --depth 1 --branch "$QEMU_REF" https://gitlab.com/qemu-project/qemu.git "$SRC"
+    if ! git clone --depth 1 --branch "$QEMU_REF" https://gitlab.com/qemu-project/qemu.git "$SRC" 2>/dev/null; then
+      echo "[build_qemu] ref is not a tag/branch, fetching as raw ref (use QEMU_FETCH_ARGS for --shallow-since etc.)"
+      git init -q "$SRC"
+      git -C "$SRC" remote add origin https://gitlab.com/qemu-project/qemu.git
+      git -C "$SRC" fetch -q ${QEMU_FETCH_ARGS:-} --depth 1 origin "$QEMU_REF"
+      git -C "$SRC" checkout -q FETCH_HEAD
+    fi
   else
-    git -C "$SRC" fetch --depth 1 origin "$QEMU_REF"
+    git -C "$SRC" fetch --depth 1 origin "$QEMU_REF" || \
+      git -C "$SRC" fetch -q ${QEMU_FETCH_ARGS:-} --depth 1 origin "$QEMU_REF"
     git -C "$SRC" checkout -q FETCH_HEAD
   fi
   git -C "$SRC" submodule update --init --depth 1 roms/seabios roms/ipxe
