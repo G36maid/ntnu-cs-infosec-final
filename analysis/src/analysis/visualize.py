@@ -35,7 +35,7 @@ EFFECT_SHORT = {
     EFFECT_PARTIAL: "partial",
     EFFECT_INEFFECTIVE: "ineffective",
     EFFECT_NOT_APPLICABLE: "n/a",
-    "pending": "$\\bigcirc$",
+    "pending": "○",
 }
 EFFECT_LEGEND = {
     EFFECT_BLOCKED: "blocked — defense stops the chain",
@@ -103,7 +103,7 @@ def render(matrix_path: Path, out_dir: Path) -> list[Path]:
         pad=38,
     )
 
-    handles = [Patch(facecolor=color, edgecolor="none") for color in EFFECT_COLORS]
+    handles = [Patch(facecolor=color, edgecolor="#555555", linewidth=0.8) for color in EFFECT_COLORS]
     ax.legend(
         handles,
         [EFFECT_LEGEND[effect] for effect in EFFECT_CODES],
