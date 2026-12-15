@@ -38,7 +38,8 @@ BASIS_VALUES = (BASIS_LITERATURE, BASIS_PATCH, BASIS_HOST)
 STATUS_PENDING = "pending"
 STATUS_AUDIT_VERIFIED = "audit-verified"
 STATUS_NOT_APPLICABLE = "n/a"
-STATUS_VALUES = (STATUS_PENDING, STATUS_AUDIT_VERIFIED, STATUS_NOT_APPLICABLE)
+STATUS_MEASURED = "measured"
+STATUS_VALUES = (STATUS_PENDING, STATUS_AUDIT_VERIFIED, STATUS_NOT_APPLICABLE, STATUS_MEASURED)
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ CHAINS = (
         title="EDU device OOB DMA -> host RCE",
         attack_class="memory-corruption (OOB DMA)",
         source="xchglabs.com/blog/escaping-qemu.html (2026); GitLab #3852",
-        unpatched_boundary="pre-abb4251926753 (writeup target commit TBD)",
+        unpatched_boundary="1a02d1d0 (2026-07-08, parent of abb4251926753)",
         patched_boundary="abb4251926753 (2025-11, cherry-pick of 42f599172ae0)",
         patched_version=None,
         device_probe="edu",
@@ -92,8 +93,8 @@ CHAINS = (
         title="virtio-snd heap overflow -> hypervisor escape",
         attack_class="heap-exploitation (tcache/UAF)",
         source="osec.io virtio-snd 0-day (OtterSec 2026); CVE-2024-7730",
-        unpatched_boundary="pre-9.1.0 (CVE-2024-7730); OtterSec 0-day boundary TBD",
-        patched_boundary="9.1.0 (98e77e3dd8dd)",
+        unpatched_boundary="ece40881 (2026-02-13, pre-2026-03 fix pair)",
+        patched_boundary="bcb53328aa70+7994203bb1b8 (2026-03; present in v11.1.0)",
         patched_version="9.1.0",
         device_probe="virtio-snd",
     ),
@@ -102,8 +103,8 @@ CHAINS = (
         title="NVMe Copy DIF/PRACT cross-namespace chain",
         attack_class="device-logic memory corruption",
         source="QEMU GitLab #4173 (ThreatBook, 2026-08-11)",
-        unpatched_boundary="pre-0b9935a8 (2026-10-21)",
-        patched_boundary="0b9935a8 (2026-10-21)",
+        unpatched_boundary="v11.1.0 (84f07211, 0b9935a8 absent)",
+        patched_boundary="b99e6548 (v11.1.0 + cherry-pick 0b9935a8)",
         patched_version=None,
         device_probe="nvme",
     ),
@@ -112,8 +113,8 @@ CHAINS = (
         title="virtio-gpu integer overflow -> OOB write + VNC heap readback",
         attack_class="memory-corruption + info-leak (OOB write/readback)",
         source="Calif ZDI-CAN-27578 (2026-04-28), public exploit",
-        unpatched_boundary="<=10.x (fix c035d5ea not backported)",
-        patched_boundary="11.0.0 (c035d5ea)",
+        unpatched_boundary="v10.2.0 (c035d5ea landed in 11.0.0; backported in 10.2.3+)",
+        patched_boundary="v11.1.0 (84f07211, contains c035d5ea)",
         patched_version="11.0.0",
         device_probe="virtio-gpu",
     ),
@@ -447,7 +448,23 @@ MATRIX_CELLS = (
     ),
 )
 
-MATRIX_COLUMNS = ("chain", "config", "qemu_commit", "glibc", "status", "defense_effect", "basis", "notes")
+MATRIX_COLUMNS = (
+    "chain",
+    "config",
+    "qemu_commit",
+    "glibc",
+    "status",
+    "defense_effect",
+    "basis",
+    "runs",
+    "escaped",
+    "blocked",
+    "crashed",
+    "error",
+    "mean_s",
+    "notes",
+)
+MEASURED_FRAGMENTS_DIR = RESULTS_DIR / "raw-fragments"
 
 GLIBC_HARDENED_VERSION = "2.34"
 

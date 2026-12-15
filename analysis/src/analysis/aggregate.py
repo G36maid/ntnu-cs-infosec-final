@@ -13,6 +13,7 @@ from harness.config import (
     EFFECTS,
     MATRIX_CELLS,
     MATRIX_COLUMNS,
+    MEASURED_FRAGMENTS_DIR,
     STATUS_VALUES,
     DEFENSES_BY_ID,
     CHAINS_BY_ID,
@@ -20,6 +21,62 @@ from harness.config import (
     qemu_commit_for,
 )
 from harness.audit import version_satisfies
+
+
+@dataclass
+class MeasuredCell:
+    runs: int = 0
+    escaped: int = 0
+    blocked: int = 0
+    crashed: int = 0
+    error: int = 0
+    mean_s: float = 0.0
+
+    def as_dict(self) -> dict:
+        return {
+            "runs": str(self.runs),
+            "escaped": str(self.escaped),
+            "blocked": str(self.blocked),
+            "crashed": str(self.crashed),
+            "error": str(self.error),
+            "mean_s": f"{self.mean_s:.1f}" if self.runs else "",
+        }
+
+
+def load_measured() -> dict[tuple[str, str], MeasuredCell]:
+    stats: dict[tuple[str, str], MeasuredCell] = {}
+    if not MEASURED_FRAGMENTS_DIR.is_dir():
+        return stats
+    for path in sorted(MEASURED_FRAGMENTS_DIR.glob("*.jsonl")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            chain = rec.get("chain")
+            config = rec.get("config")
+            outcome = rec.get("outcome")
+            if not chain or not config or not outcome:
+                continue
+            if rec.get("matrix_stage") not in (None, "s1", 1, "stage1"):
+                continue
+            if rec.get("in_matrix_window") is False:
+                continue
+            key = (chain, config)
+            cell = stats.setdefault(key, MeasuredCell())
+            if outcome in ("escaped", "blocked", "crashed", "error"):
+                setattr(cell, outcome, getattr(cell, outcome) + 1)
+            cell.runs += 1
+            dur = rec.get("duration_s")
+            if isinstance(dur, (int, float)):
+                cell.mean_s += dur
+    for cell in stats.values():
+        if cell.runs:
+            cell.mean_s /= cell.runs
+    return stats
 
 
 @dataclass
@@ -31,7 +88,13 @@ class MatrixRow:
     status: str
     defense_effect: str
     basis: str
-    notes: str
+    runs: str = ""
+    escaped: str = ""
+    blocked: str = ""
+    crashed: str = ""
+    error: str = ""
+    mean_s: str = ""
+    notes: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -42,6 +105,12 @@ class MatrixRow:
             "status": self.status,
             "defense_effect": self.defense_effect,
             "basis": self.basis,
+            "runs": self.runs,
+            "escaped": self.escaped,
+            "blocked": self.blocked,
+            "crashed": self.crashed,
+            "error": self.error,
+            "mean_s": self.mean_s,
             "notes": self.notes,
         }
 
@@ -100,19 +169,25 @@ def resolve_basis(defense_id: str, audit: dict | None) -> str:
 def build_rows(audit: dict | None = None) -> list[MatrixRow]:
     cells = {(cell.chain_id, cell.defense_id): cell for cell in MATRIX_CELLS}
     host_glibc = audit_glibc(audit)
+    measured = load_measured()
     rows: list[MatrixRow] = []
     for chain in CHAINS:
         for defense in DEFENSES:
             cell = cells[(chain.chain_id, defense.defense_id)]
+            m = measured.get((chain.chain_id, defense.defense_id))
+            status = resolve_status(chain.chain_id, defense.defense_id, audit)
+            if m and m.runs:
+                status = "measured"
             rows.append(
                 MatrixRow(
                     chain=chain.chain_id,
                     config=defense.defense_id,
                     qemu_commit=qemu_commit_for(chain, defense),
                     glibc=glibc_label_for(defense, host_glibc),
-                    status=resolve_status(chain.chain_id, defense.defense_id, audit),
+                    status=status,
                     defense_effect=cell.defense_effect,
                     basis=resolve_basis(defense.defense_id, audit),
+                    **(m.as_dict() if m and m.runs else {}),
                     notes=cell.notes,
                 )
             )

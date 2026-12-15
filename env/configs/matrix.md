@@ -10,17 +10,27 @@ status** of each cell. Result data goes to `results/matrix.csv`
 
 | Chain \ Defense | baseline | sandbox | seccomp-strict | vnc-off | glibc-pinned | patched |
 | --- | --- | --- | --- | --- | --- | --- |
-| edu-device | ☐ | ☐ | ☐ | n/a | ☐ | ☐ |
-| virtio-snd | ☐ | ☐ | ☐ | n/a | ☐ | ☐ |
-| nvme-dif | ☐ | ☐ | ☐ | n/a | ☐ | ☐ |
-| virtio-gpu-vnc | ☐ | ☐ | ☐ | ☐ | n/a | ☐ |
-| vmscape | ☐ (current host kernel state) | n/a | n/a | n/a | n/a | ☐ (version-irrelevant control) |
+| edu-device | ✅ 10/10 escaped | ✅ 10/10 escaped | ✅ 10/10 blocked | n/a | ☐ (pending) | ✅ 10/10 blocked |
+| virtio-snd | ✅ 10/10 escaped | ✅ 10/10 escaped | ✅ 10/10 blocked (exec stage) | n/a | ☐ (pending) | ✅ 10/10 blocked |
+| nvme-dif | ✅ 10/10 escaped (oob) | ✅ 10/10 escaped (oob) | ✅ 10/10 escaped (oob) | n/a | ☐ (pending) | ✅ 10/10 blocked |
+| virtio-gpu-vnc | ✅ 10/10 escaped | ✅ 10/10 escaped | ✅ 10/10 escaped | ✅ 10/10 blocked | n/a | ✅ 10/10 blocked |
+| vmscape | ☐ (vmscape=off — awaits reboot consent) | n/a | n/a | n/a | n/a | ☐ (version-irrelevant control) |
+
+Measured 2026-12-15, n=10 fresh-QEMU runs per cell; results in
+`results/matrix.csv` (columns runs/escaped/blocked/crashed/error/mean_s),
+raw per-run records in `results/raw-fragments/*.jsonl`, per-run evidence
+under `env/guest/runs/<chain>/`. Differential verdicts per
+`docs/poc-verification.md`: unpatched-side escape vs patched-side block
+confirmed for all four memory-corruption chains; the vmscape-ibpb cell is
+measured (10/10 blocked, matching the mitigation prediction) but the
+vmscape-off contrast awaits a reboot, so that chain stays
+`inconclusive (differential absent)` overall.
 
 ## VMSCAPE kernel mitigation axis (vmscape chain only)
 
 | Chain \ Kernel mode | vmscape-off | vmscape-ibpb | vmscape-force |
 | --- | --- | --- | --- |
-| vmscape | ☐ (attack should succeed) | ☐ (attack should be blocked) | ☐ |
+| vmscape | ☐ (attack should succeed; awaits reboot consent) | ✅ 10/10 blocked (measured 2026-12-15; consistent with IBPB mitigation; primitive probes in `chains/vmscape/POC.md`) | ☐ (awaits reboot consent) |
 
 Kernel mode is switched via the cmdline `vmscape=off|ibpb|force`
 (early_param, **requires a reboot**; sysfs
