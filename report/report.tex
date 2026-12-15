@@ -32,53 +32,53 @@
 \renewcommand{\refname}{參考文獻}
 
 \begin{abstract}
-hypervisor 的 guest/host 隔離邊界是雲端與 NFV 基礎設施的安全基石。2026 年,
-多條完整的 QEMU/KVM guest-to-host escape 攻擊鏈被公開揭露,橫跨兩大攻擊類別:
+hypervisor 的 guest/host 隔離邊界是雲端與 NFV 基礎設施的安全基石。2026 年，
+學界與業界陸續公開多條完整的 QEMU/KVM guest-to-host escape 攻擊鏈，橫跨兩大攻擊類別：
 裝置模擬中的記憶體破壞(EDU 裝置的越界 DMA、virtio-snd 堆積溢位、NVMe Copy
-DIF/PRACT 跨 namespace 越界存取,以及 virtio-gpu 整數溢位搭配 VNC 資訊洩漏),
-與微架構側通道(VMSCAPE,CVE-2025-40300)。與此同時,部署端的防禦已逐層累積:
+DIF/PRACT 跨 namespace 越界存取，以及 virtio-gpu 整數溢位搭配 VNC 資訊洩漏),
+與微架構側通道(VMSCAPE,CVE-2025-40300)。與此同時，部署端的防禦已逐層累積：
 QEMU \texttt{-sandbox} seccomp 過濾器、VNC 停用、glibc 堆積強化(safe-linking、
-hook 移除)、針對單一 bug 的上游修補,以及 Linux kernel 的
+hook 移除)、針對單一 bug 的上游修補，以及 Linux kernel 的
 IBPB-on-exit-to-userspace 緩解措施。然而文獻始終缺乏系統性的攻擊 × 防禦證據
 矩陣——沒有任何已發表的工作量測過「哪些已部署的防禦實際擋住了哪些 escape
 攻擊鏈」。
 
 本報告以四項貢獻填補此缺口。(1)建立 2026 年五條公開揭露攻擊鏈的
-機制層級分類,並逐一分析修補邊界,釘定每條鏈的根因、修補 commit、引入版本與
-CVE 資格差異。(2)構建以文獻證據為基礎的防禦覆蓋矩陣,涵蓋五條攻擊鏈加上兩個
-kernel 端負面對照組(Januscape、ITScape)× 六個防禦層,文獻無法回答的每一格
+機制層級分類，並逐一分析修補邊界，釘定每條鏈的根因、修補 commit、引入版本與
+CVE 資格差異。(2)構建以文獻證據為基礎的防禦覆蓋矩陣，涵蓋五條攻擊鏈加上兩個
+kernel 端負面對照組(Januscape、ITScape)× 六個防禦層，文獻無法回答的每一格
 皆預先登錄為本專案的實驗量測目標。(3)完整推導 VMSCAPE 為何能跨越 guest/host
 邊界——不完整的分支預測器隔離模型(guest user → host user 缺口)——論證
-userspace sandbox 與微架構洩漏是正交的防禦,並在我們自己的 AMD Zen 4 主機上
+userspace sandbox 與微架構洩漏是正交的防禦，並在我們自己的 AMD Zen 4 主機上
 完成 kernel 端緩解措施(IBPB before exit to userspace)的組態層級驗證。
-(4)建立可重現的方法論:具原始碼溯源紀錄的釘版 QEMU 建置、防禦組態分類法、
-uv 自動化 harness 與結果分類,以及嚴格的四級證據紀律(文獻值/主機組態驗證/
+(4)建立可重現的方法論：具原始碼溯源紀錄的釘版 QEMU 建置、防禦組態分類法、
+uv 自動化 harness 與結果分類，以及嚴格的四級證據紀律(文獻值/主機組態驗證/
 防禦邊界推導/實測重現)。預先登錄的重現已於 2026-12-15 在我們自己的宿主機上
-執行:319 筆可溯源的執行紀錄彙整為 35 格矩陣中的 18 個實測格,4 條攻擊鏈
-(共 5 條)達到端對端重現,第五條停在已記錄的邊界(glibc 軸與 VMSCAPE 差異格仍待量測)。
-所有分析標的皆為公開且已修補的研究;實驗僅於我們自有測試環境中執行。
+執行：319 筆可溯源的執行紀錄彙整為 35 格矩陣中的 18 個實測格，4 條攻擊鏈
+(共 5 條)達到端對端重現，第五條停在已記錄的邊界(glibc 軸與 VMSCAPE 差異格仍待量測)。
+所有分析標的皆為公開且已修補的研究；實驗僅於我們自有測試環境中執行。
 \end{abstract}
 
-\noindent\textbf{關鍵詞}:QEMU/KVM;guest-to-host escape;攻擊 × 防禦矩陣;
-seccomp;glibc 堆積強化;分支預測器隔離;VMSCAPE
+\noindent\textbf{關鍵詞}：QEMU/KVM;guest-to-host escape;攻擊 × 防禦矩陣；
+seccomp;glibc 堆積強化；分支預測器隔離；VMSCAPE
 
 \tableofcontents
 \newpage
 \section{緒論}
 
-\subsection{動機:虛擬化邊界\emph{就是}雲端的安全邊界}
+\subsection{動機：虛擬化邊界\emph{就是}雲端的安全邊界}
 
-Hypervisor(虛擬機器監視器)的 guest-to-host 隔離(虛擬機器逃逸到宿主機的防線)是多租戶雲端、NFV 與桌面虛擬化的安全基礎:一旦 guest 能在宿主機的 QEMU 行程內執行任意程式碼,所有共置工作負載的隔離模型便隨之崩潰。2026 年出現了罕見的「完整逃逸鏈集中爆發」:在裝置模擬路線上,有 Xchg Labs 的 EDU 裝置逃逸\cite{xchg26}、OtterSec 的 virtio-snd 堆積溢位逃逸\cite{ottersec26}、ThreatBook 的 NVMe Copy DIF/PRACT 跨 namespace 攻擊鏈\cite{nvmedef4173},以及 Calif 的 virtio-gpu 整數溢位結合 VNC 資訊洩漏的攻擊鏈\cite{madbugs};在微架構路線上,則有 ETH Zurich 的 VMSCAPE\cite{vmscape26}——首個由未修改的 KVM guest 對未修改的 QEMU 宿主機行程執行 Spectre-BTI 洩漏的端對端攻擊,論文實測外洩宿主機記憶體內容的速度為 154~B/s(並展示了竊取磁碟加密金鑰)\cite{vmscape26}。
+Hypervisor(虛擬機器監視器)的 guest-to-host 隔離(虛擬機器逃逸到宿主機的防線)是多租戶雲端、NFV 與桌面虛擬化的安全基礎：一旦 guest 能在宿主機的 QEMU 行程內執行任意程式碼，所有共置工作負載的隔離模型便隨之崩潰。2026 年出現了罕見的「完整逃逸鏈集中爆發」：在裝置模擬路線上，有 Xchg Labs 的 EDU 裝置逃逸\cite{xchg26}、OtterSec 的 virtio-snd 堆積溢位逃逸\cite{ottersec26}、ThreatBook 的 NVMe Copy DIF/PRACT 跨 namespace 攻擊鏈\cite{nvmedef4173}，以及 Calif 的 virtio-gpu 整數溢位結合 VNC 資訊洩漏的攻擊鏈\cite{madbugs}；在微架構路線上，則有 ETH Zurich 的 VMSCAPE\cite{vmscape26}——首個由未修改的 KVM guest 對未修改的 QEMU 宿主機行程執行 Spectre-BTI 洩漏的端對端攻擊，論文實測外洩宿主機記憶體內容的速度為 154~B/s(並展示了竊取磁碟加密金鑰)\cite{vmscape26}。
 
-面對這波攻擊,防禦措施也持續累積:QEMU 自 2.11 起內建模組化的 seccomp sandbox\cite{qemuseccompsrc};發行版與管理工具部署 sVirt/namespace/cgroup 限制\cite{libvirtsvirt};glibc 自 2.29 起逐步加入 tcache key、safe-linking(2.32)與移除 hook(2.34)等堆積強化\cite{safelinking,glibc234};Linux 核心則於 2025 年 9 月合入 VMSCAPE 緩解措施(退出至 userspace 前執行 IBPB)\cite{kernelvmscape}。防禦措施不少——但\textbf{沒有任何證據表回答「這些防禦開啟之後,究竟擋住了哪些類別的逃逸」}。
+面對這波攻擊，防禦措施也持續累積：QEMU 自 2.11 起內建模組化的 seccomp sandbox\cite{qemuseccompsrc}；發行版與管理工具部署 sVirt/namespace/cgroup 限制\cite{libvirtsvirt}；glibc 自 2.29 起逐步加入 tcache key、safe-linking(2.32)與移除 hook(2.34)等堆積強化\cite{safelinking,glibc234}；Linux 核心則於 2025 年 9 月合入 VMSCAPE 緩解措施(退出至 userspace 前執行 IBPB)\cite{kernelvmscape}。防禦措施不少——但\textbf{沒有任何證據表回答「這些防禦開啟之後，究竟擋住了哪些類別的逃逸」}。
 
 \subsection{防禦評估缺口}
 
-既有文獻在「攻擊」與「防禦」兩端都很成熟,但中間的評估環節卻是空的:
+既有文獻在「攻擊」與「防禦」兩端都很成熟，但中間的評估環節卻是空的：
 
 \begin{itemize}
-  \item 虛擬化安全調查(survey)系統性地整理攻擊面與攻擊分類\cite{pek13,sgandurra16,patil19},但明言「通用緩解措施不在範圍內」——攻擊 $\times$ 防禦成效表超出其範疇。
-  \item 防禦論文各自只針對\textbf{單一}防禦、\textbf{少數}弱點做評估:Nioh-PT 的 I/O 序列過濾針對 4 個裝置 CVE\cite{nioh23};FWinst 針對少數模擬器 CVE\cite{fwinst20};VMSCAPE 論文自身的緩解措施評估只涵蓋微架構緩解措施對單一攻擊的效果\cite{vmscape26}。
+  \item 虛擬化安全調查(survey)系統性地整理攻擊面與攻擊分類\cite{pek13,sgandurra16,patil19}，但明言「通用緩解措施不在範圍內」——攻擊 $\times$ 防禦成效表超出其範疇。
+  \item 防禦論文各自只針對\textbf{單一}防禦、\textbf{少數}弱點做評估：Nioh-PT 的 I/O 序列過濾針對 4 個裝置 CVE\cite{nioh23}；FWinst 針對少數模擬器 CVE\cite{fwinst20}；VMSCAPE 論文自身的緩解措施評估只涵蓋微架構緩解措施對單一攻擊的效果\cite{vmscape26}。
   \item 架構類防禦(行程外裝置後端、Rust VMM、microVM)有大量工程文件與論文(Firecracker\cite{firecracker20}、virtiofsd\cite{virtiofsd}、passt\cite{passt25}、crosvm\cite{crosvm}、GKE Sandbox\cite{gkesandbox}),但沒有任何「以公開揭露的逃逸攻擊鏈為基準」的成效量測。
 \end{itemize}
 
@@ -87,140 +87,190 @@ Hypervisor(虛擬機器監視器)的 guest-to-host 隔離(虛擬機器逃逸到�
 \subsection{研究問題}
 
 \begin{itemize}
-  \item \textbf{RQ1}:已揭露的 2026 年逃逸攻擊鏈,能否在釘版(commit)的可控環境中端對端重現?其可靠度如何(每條攻擊鏈 $n=10$)?
-  \item \textbf{RQ2}:哪些已部署的防禦擋住哪些攻擊鏈?(攻擊鏈 $\times$ \{\texttt{-sandbox},嚴格 seccomp 設定檔、關閉 VNC、glibc 版本、已修補/未修補 QEMU、核心 IBPB\})
-  \item \textbf{RQ3}:VMSCAPE 為何能跨越 guest/host 邊界——分支預測器隔離模型的缺口在哪裡——以及為何 userspace 層級的防禦對它無效?
+  \item \textbf{RQ1}：已揭露的 2026 年逃逸攻擊鏈，能否在釘版(commit)的可控環境中端對端重現？其可靠度如何(每條攻擊鏈 $n=10$)?
+  \item \textbf{RQ2}：哪些已部署的防禦擋住哪些攻擊鏈？(攻擊鏈 $\times$ \{\texttt{-sandbox}，嚴格 seccomp 設定檔、關閉 VNC、glibc 版本、已修補/未修補 QEMU、核心 IBPB\})
+  \item \textbf{RQ3}：VMSCAPE 為何能跨越 guest/host 邊界——分支預測器隔離模型的缺口在哪裡——以及為何 userspace 層級的防禦對它無效？
 \end{itemize}
 
-重現已於 2026-12-15 執行(319 筆可溯源執行紀錄,35 格矩陣中的 18 格已實測);因此本報告針對 RQ1 提出\textbf{逐鏈的實測重現結果}(第~\ref{sec:chains} 與第~\ref{sec:measured} 節);針對 RQ2 提出\textbf{含實測格的文獻證據矩陣}(第~\ref{sec:matrix} 節);針對 RQ3 提出\textbf{完整機制分析、宿主機組態層級驗證與已實測的 IBPB 格}(第~\ref{sec:vmscape} 節)。文獻衍生的量化數值仍明確標示為文獻值(見第~\ref{sec:method} 節的四級證據紀律)。
+重現已於 2026-12-15 執行(319 筆可溯源執行紀錄，35 格矩陣中的 18 格已實測);因此本報告針對 RQ1 提出\textbf{逐鏈的實測重現結果}(第~\ref{sec:chains} 與第~\ref{sec:measured} 節);針對 RQ2 提出\textbf{含實測格的文獻證據矩陣}(第~\ref{sec:matrix} 節);針對 RQ3 提出\textbf{完整機制分析、宿主機組態層級驗證與已實測的 IBPB 格}(第~\ref{sec:vmscape} 節)。文獻衍生的量化數值仍明確標示為文獻值(見第~\ref{sec:method} 節的四級證據紀律)。
 
 \subsection{貢獻}
 
 \begin{enumerate}
-  \item \textbf{逃逸類別與修補邊界分類}:五條攻擊鏈的機制摘要、根因定位、修補 commit 與引入點(版本)、CVE 適格性,以及一項架構比較——「弱點所在位置決定防禦所在位置」(第~\ref{sec:chains} 節)。
-  \item \textbf{文獻證據防禦矩陣,現含實測格}:5 條攻擊鏈 $+$ 2 個核心側負面對照組(Januscape\cite{januscape}、ITScape\cite{itscape})$\times$ 6 層防禦,每一格皆標註證據來源或標記為待量測;35 格中的 18 格已於 2026-12-15 實測(319 筆執行紀錄);負面對照組支撐「防禦邊界 $=$ 弱點位置」的結論(第~\ref{sec:matrix} 節)。
-  \item \textbf{VMSCAPE 的完整機制推導}(RQ3):保護網域列舉、既有緩解措施為何未涵蓋宿主機 user 網域、訓練/反訓練與驅逐集的機制性角色、154~B/s 的意義、seccomp 正交性論證,以及在本機 Zen 4 機器(7800X3D)上對核心 IBPB 緩解措施所做的組態層級驗證(第~\ref{sec:vmscape} 節)。
-  \item \textbf{可重現的方法論與完整性框架}:釘版建置(build-info)的溯源紀錄、防禦組態分類法、uv harness 與結果分類、三級證據紀律,以及倫理邊界(第~\ref{sec:method} 節)。
+  \item \textbf{逃逸類別與修補邊界分類}：五條攻擊鏈的機制摘要、根因定位、修補 commit 與引入點(版本)、CVE 適格性，以及一項架構比較——「弱點所在位置決定防禦所在位置」(第~\ref{sec:chains} 節)。
+  \item \textbf{文獻證據防禦矩陣，現含實測格}：5 條攻擊鏈 $+$ 2 個核心側負面對照組(Januscape\cite{januscape}、ITScape\cite{itscape})$\times$ 6 層防禦，每一格皆標註證據來源或標記為待量測；35 格中的 18 格已於 2026-12-15 實測(319 筆執行紀錄);負面對照組支撐「防禦邊界 $=$ 弱點位置」的結論(第~\ref{sec:matrix} 節)。
+  \item \textbf{VMSCAPE 的完整機制推導}(RQ3):保護網域列舉、既有緩解措施為何未涵蓋宿主機 user 網域、訓練/反訓練與驅逐集的機制性角色、154~B/s 的意義、seccomp 正交性論證，以及在本機 Zen 4 機器(7800X3D)上對核心 IBPB 緩解措施所做的組態層級驗證(第~\ref{sec:vmscape} 節)。
+  \item \textbf{可重現的方法論與完整性框架}：釘版建置(build-info)的溯源紀錄、防禦組態分類法、uv harness 與結果分類、三級證據紀律，以及倫理邊界(第~\ref{sec:method} 節)。
 \end{enumerate}
-
-\subsection{報告結構}
-
-第~\ref{sec:background} 節提供背景:QEMU/KVM 架構與攻擊面、glibc 堆積強化的演進,以及分支預測器隔離模型。第~\ref{sec:related} 節系統性地回顧學術 fuzzer/漏洞利用文獻、2025--2026 年的 CVE 情勢,以及防禦文獻。第~\ref{sec:method} 節說明方法論與完整性框架。第~\ref{sec:chains} 節逐鏈分析逃逸類別與修補邊界。第~\ref{sec:matrix} 節提出攻擊 $\times$ 防禦證據矩陣(RQ2)。第~\ref{sec:vmscape} 節深入剖析 VMSCAPE 機制(RQ3)。第~\ref{sec:discussion} 節總結討論(包含現實世界的爆炸半徑(影響範圍)與 2026 年雲端隔離事件)、限制、倫理與結論。
 
 \section{背景}\label{sec:background}
 
 \subsection{QEMU/KVM 架構與攻擊面}
 
-在標準的 KVM 部署中,虛擬化被拆成兩層:KVM(核心模組;Kivity 等人,OLS 2007\cite{kvm07})負責 vCPU 執行、記憶體虛擬化與 VMEXIT 處理;QEMU(userspace 行程)負責裝置模擬、guest 生命週期與 I/O 後端。執行 guest 程式碼時,vCPU 運行於核心/硬體虛擬化模式;guest 對 I/O 埠、MMIO 或裝置暫存器的存取會觸發 VMEXIT,將控制權交回 QEMU 的裝置模擬程式碼。此架構定義了攻擊面:\textbf{guest 發出的每一筆 MMIO/PIO/DMA 交易,都是餵給 QEMU 宿主機行程的輸入}。
+在標準的 KVM 部署中，虛擬化被拆成兩層：KVM(核心模組；Kivity 等人，OLS 2007\cite{kvm07})負責 vCPU 執行、記憶體虛擬化與 VMEXIT 處理；QEMU(userspace 行程)負責裝置模擬、guest 生命週期與 I/O 後端。執行 guest 程式碼時，vCPU 運行於核心/硬體虛擬化模式；guest 對 I/O 埠、MMIO 或裝置暫存器的存取會觸發 VMEXIT,將控制權交回 QEMU 的裝置模擬程式碼。此架構定義了攻擊面：\textbf{guest 發出的每一筆 MMIO/PIO/DMA 交易，都是餵給 QEMU 宿主機行程的輸入}。
 
-兩個結構性事實放大了這個攻擊面。第一,QEMU 將所有 guest 記憶體映射進自身的位址空間——這既是裝置模擬效率的基礎,也是 VMSCAPE 得以把 guest 記憶體當作 FLUSH+RELOAD 重載緩衝區的結構性前提\cite{vmscape26}。第二,QEMU 的官方安全文件明確只將「虛擬化使用情境」(KVM 搭配 pc/q35/microvm 機型)劃為安全邊界;TCG 全系統模擬下的裝置模擬弱點\textbf{不}被視為安全性弱點,且同一份文件指出 seccomp sandbox 只能縮小宿主機核心的攻擊面,無法約束逃逸者在 QEMU 記憶體內的行為\cite{qemusecurity,qemuspectre18}。這樣的邊界界定直接決定了我們防禦矩陣的語義。
+兩個結構性事實放大了這個攻擊面。第一，QEMU 將所有 guest 記憶體映射進自身的位址空間——這既是裝置模擬效率的基礎，也是 VMSCAPE 得以把 guest 記憶體當作 FLUSH+RELOAD 重載緩衝區的結構性前提\cite{vmscape26}。第二，QEMU 的官方安全文件明確只將「虛擬化使用情境」(KVM 搭配 pc/q35/microvm 機型)劃為安全邊界；TCG 全系統模擬下的裝置模擬弱點\textbf{不}被視為安全性弱點，且同一份文件指出 seccomp sandbox 只能縮小宿主機核心的攻擊面，無法約束逃逸者在 QEMU 記憶體內的行為\cite{qemusecurity,qemuspectre18}。這樣的邊界界定直接決定了我們防禦矩陣的語義。
 
-裝置模擬的歷史弱點類別高度集中:MMIO/PIO 處理常式缺少長度/範圍驗證(EDU 裝置的 \texttt{edu\_check\_range} 對越界存取只記錄日誌而不中止\cite{xchg26,edufix});virtio 佇列參數缺少驗證(佇列大小;\texttt{used\_elems} 在 packed/IN\_ORDER 下的溢位\cite{cve50626});DMA 重入(CVE-2024-3446 家族,其後 QEMU 加入 guarded BH 輔助函式);跨裝置/跨 namespace 的幾何參數不一致(NVMe Copy 的來源/目的地 LBA 大小不符\cite{nvmedef4173});以及解析/顯示路徑中的整數溢位(virtio-gpu 的 \texttt{calc\_image\_hostmem}\cite{madbugs})。fuzzing 文獻(第~\ref{sec:related} 節)顯示這些類別可以被自動挖掘,且同類弱點在修補後反覆重現——這正是「防禦必須按類別、而非按單一弱點來評估」的實證基礎。
+裝置模擬的歷史弱點類別高度集中：MMIO/PIO 處理常式缺少長度/範圍驗證(EDU 裝置的 \texttt{edu\_check\_range} 對越界存取只記錄日誌而不中止\cite{xchg26,edufix});virtio 佇列參數缺少驗證(佇列大小；\texttt{used\_elems} 在 packed/IN\_ORDER 下的溢位\cite{cve50626});DMA 重入(CVE-2024-3446 家族，其後 QEMU 加入 guarded BH 輔助函式);跨裝置/跨 namespace 的幾何參數不一致(NVMe Copy 的來源/目的地 LBA 大小不符\cite{nvmedef4173});以及解析/顯示路徑中的整數溢位(virtio-gpu 的 \texttt{calc\_image\_hostmem}\cite{madbugs})。fuzzing 文獻(第~\ref{sec:related} 節)顯示這些類別可以被自動挖掘，且同類弱點在修補後反覆重現——這正是「防禦必須按類別、而非按單一弱點來評估」的實證基礎。
 
 \subsection{glibc 堆積強化的演進}
 
-源自 QEMU 裝置弱點的堆積溢位最終通常落在 glibc 堆積上,因此 glibc 版本實際上是任何逃逸攻擊鏈的相依軸:
+源自 QEMU 裝置弱點的堆積溢位最終通常落在 glibc 堆積上，因此 glibc 版本實際上是任何逃逸攻擊鏈的相依軸：
 
 \begin{itemize}
-  \item \textbf{glibc 2.26}:導入 tcache(且無任何驗證)——最容易被利用的時期。
-  \item \textbf{glibc 2.29}:tcache \texttt{key} 雙重釋放絆線與 unsorted-bin 一致性檢查。
-  \item \textbf{glibc 2.32}:safe-linking——tcache/fastbin 的 \texttt{next} 指標以 \texttt{PROTECT\_PTR}(高位半部的位置性 XOR)混淆,且必須 16 位元組對齊;偽造中毒指標需要一次堆積洩漏(而第一次 free 會自我洩漏 \texttt{pos>>12},因此單次 UAF 讀取即可恢復可利用性)\cite{safelinking}。
-  \item \textbf{glibc 2.34}:\texttt{tcache\_key} 改為每行程隨機值;\texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook} 被移除——經典的寫入目標消失,利用者必須轉向 FSOP/GOT/exit handlers\cite{glibc234}。
+  \item \textbf{glibc 2.26}：導入 tcache(且無任何驗證)——最容易被利用的時期。
+  \item \textbf{glibc 2.29}：tcache \texttt{key} 雙重釋放偵測機制與 unsorted-bin 一致性檢查。
+  \item \textbf{glibc 2.32}：safe-linking——tcache/fastbin 的 \texttt{next} 指標以 \texttt{PROTECT\_PTR}(高位半部的位置性 XOR)混淆，且必須 16 位元組對齊；偽造中毒指標需要一次堆積洩漏(而第一次 free 會自我洩漏 \texttt{pos>>12}，因此單次 UAF 讀取即可恢復可利用性)\cite{safelinking}。
+  \item \textbf{glibc 2.34}：\texttt{tcache\_key} 改為每行程隨機值；\texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook} 被移除——經典的寫入目標消失，利用者必須轉向 FSOP/GOT/exit handlers\cite{glibc234}。
 \end{itemize}
 
-文獻值證實這些強化是「提高門檻」而非「擋下」:OtterSec 公開的 virtio-snd 攻擊鏈在 glibc 2.43 上成功,而該版本已包含上述所有強化\cite{ottersec26}。此點在防禦矩陣中以「$\triangle$」標記呈現(第~\ref{sec:matrix} 節)。
+文獻值證實這些強化是「提高門檻」而非「擋下」：OtterSec 公開的 virtio-snd 攻擊鏈在 glibc 2.43 上成功，而該版本已包含上述所有強化\cite{ottersec26}。此點在防禦矩陣中以「$\triangle$」標記呈現(第~\ref{sec:matrix} 節)。
 
 \subsection{分支預測器隔離模型}
 
 Spectre-BTI(CVE-2017-5715)污染分支目標緩衝區(BTB),誘使受害者的間接分支推測執行到攻擊者選定的 gadget\cite{spectre19}。硬體與軟體緩解措施構成一個隔離模型(後續被證明不完整):
 
 \begin{itemize}
-  \item \textbf{eIBRS / AutoIBRS}:BTB 項目按 user/supervisor 特權網域標記,在硬體層阻擋跨特權的目標注入。
-  \item \textbf{IBPB}:清除預測器狀態的屏障指令;部署於上下文切換以及特定緩解模式(Retbleed/SRSO)的 VMEXIT 路徑上。
-  \item \textbf{STIBP}:隔離 SMT 兄弟執行緒之間的預測器影響。
-  \item \textbf{BHB 清除 / BHI\_DIS\_S}:在 user$\rightarrow$kernel 進入點清除分支歷史緩衝區(BHB),以對應 BHI 攻擊\cite{bhi22}。
-  \item \textbf{Retpoline}:在編譯期以 ret 為基礎的序列取代間接分支,避開 BTB。
+  \item \textbf{eIBRS / AutoIBRS}：BTB 項目按 user/supervisor 特權網域標記，在硬體層阻擋跨特權的目標注入。
+  \item \textbf{IBPB}：清除預測器狀態的屏障指令；部署於上下文切換以及特定緩解模式(Retbleed/SRSO)的 VMEXIT 路徑上。
+  \item \textbf{STIBP}：隔離 SMT 同核心 SMT 執行緒之間的預測器影響。
+  \item \textbf{BHB 清除 / BHI\_DIS\_S}：在 user$\rightarrow$kernel 進入點清除分支歷史緩衝區(BHB),以對應 BHI 攻擊\cite{bhi22}。
+  \item \textbf{Retpoline}：在編譯期以 ret 為基礎的序列取代間接分支，避開 BTB。
 \end{itemize}
 
-VMSCAPE 的核心洞見(詳見第~\ref{sec:vmscape} 節)是:此模型把 hypervisor 與 VM 各視為單一網域,但 x86 實際上存在四個保護網域——宿主機 supervisor(HS)、宿主機 user(HU)、guest supervisor(GS)、guest user(GU);其中 \textbf{GU $\rightarrow$ HU} 的缺口(guest userspace 攻擊宿主機上的 QEMU 行程)不被任何既有緩解措施涵蓋\cite{vmscape26}。
+VMSCAPE 的核心洞見(詳見第~\ref{sec:vmscape} 節)是：此模型把 hypervisor 與 VM 各視為單一網域，但 x86 實際上存在四個保護網域——宿主機 supervisor(HS)、宿主機 user(HU)、guest supervisor(GS)、guest user(GU);其中 \textbf{GU $\rightarrow$ HU} 的缺口(guest userspace 攻擊宿主機上的 QEMU 行程)不被任何既有緩解措施涵蓋\cite{vmscape26}。
 
 \section{相關工作}\label{sec:related}
 
 \subsection{學術 fuzzer 與漏洞挖掘}
 
-虛擬裝置 fuzzing 已成為 QEMU 裝置 CVE 的主要上游來源:VDF\cite{vdf17} 在 18 個 QEMU 裝置上產生千次規模的當機;HYPER-CUBE\cite{hypercube20} 在數分鐘內重新發現 VENOM 並找到 54 個弱點;NYX\cite{nyx21} 以快照 fuzzing 找到 44 個弱點;V-Shuttle\cite{vshuttle21} 以訊息語義約束擴展 fuzzing;Morphuzz\cite{morphuzz22} 以可分解的輸入空間規格 fuzzing 33 個裝置,並被整合進 QEMU 的 OSS-Fuzz;ViDeZZo\cite{videzzo23} 以依賴感知的變異器涵蓋 28 個裝置;Truman\cite{truman25} 從作業系統驅動程式推導裝置行為模型(54 個新弱點、6 個 CVE);HyperPill\cite{hyperpill24}(傑出論文)透過硬體虛擬化介面驅動快照 fuzzing,找到 26 個弱點(QEMU 11);HyperMirage\cite{hypermirage26} 直接改寫 vCPU 架構狀態,涵蓋 KVM/Xen 介面攻擊面。相對地,VirtFuzz\cite{virtfuzz24} 則以 virtio 作為通道攻擊 guest 核心子系統。
+虛擬裝置 fuzzing 已成為 QEMU 裝置 CVE 的主要上游來源：VDF\cite{vdf17} 在 18 個 QEMU 裝置上產生千次規模的當機；HYPER-CUBE\cite{hypercube20} 在數分鐘內重新發現 VENOM 並找到 54 個弱點；NYX\cite{nyx21} 以快照 fuzzing 找到 44 個弱點；V-Shuttle\cite{vshuttle21} 以訊息語義約束擴展 fuzzing;Morphuzz\cite{morphuzz22} 以可分解的輸入空間規格 fuzzing 33 個裝置，並被整合進 QEMU 的 OSS-Fuzz;ViDeZZo\cite{videzzo23} 以依賴感知的變異器涵蓋 28 個裝置；Truman\cite{truman25} 從作業系統驅動程式推導裝置行為模型(54 個新弱點、6 個 CVE);HyperPill\cite{hyperpill24}(傑出論文)透過硬體虛擬化介面驅動快照 fuzzing,找到 26 個弱點(QEMU 11);HyperMirage\cite{hypermirage26} 直接改寫 vCPU 架構狀態，涵蓋 KVM/Xen 介面攻擊面。相對地，VirtFuzz\cite{virtfuzz24} 則以 virtio 作為通道攻擊 guest 核心子系統。
 
-與本專案最直接相關的是 Breaking Isolation\cite{cda26}(NDSS 2026):首個針對跨網域攻擊(隔離較弱、由 guest 控制、可自宿主機側存取的 guest 記憶體)的系統性分類法與自動化攻擊鏈合成,並在 QEMU/VirtualBox 的 15 個真實弱點上完成實證驗證——它與本專案的重現矩陣目標重疊度最高。這批工作共同構成「以 fuzzing 作為防禦」:在需要執行期防禦之前先以修補消滅弱點;但它們的威脅模型皆不包含側通道,因此微架構類別完全超出其所能觸及的範圍。
+與本專案最直接相關的是 Breaking Isolation\cite{cda26}(NDSS 2026):首個針對跨網域攻擊(隔離較弱、由 guest 控制、可自宿主機側存取的 guest 記憶體)的系統性分類法與自動化攻擊鏈合成，並在 QEMU/VirtualBox 的 15 個真實弱點上完成實證驗證——它與本專案的重現矩陣目標重疊度最高。這批工作共同構成「以 fuzzing 作為防禦」：在需要執行期防禦之前先以修補消滅弱點；但它們的威脅模型皆不包含側通道，因此微架構類別完全超出其所能觸及的範圍。
 
 \subsection{業界端對端逃逸 writeup(技術報告)}
 
-除本專案的五條錨定攻擊鏈(第~\ref{sec:chains} 節)之外,完整的教學級逃逸 writeup 構成一條清晰的演化線:3D Red Pill(BH Asia 2020,QEMU 4.x virtio 裝置)\cite{redpill20} 是早期的完整 virtio 逃逸;BIT-M 的三部曲——Timekiller(virtio-crypto 非同步時脈競態)\cite{timekiller24}、DMAKiller(繞過 DMA 重映射防護)\cite{dmakiller24}、DarkKiller(以 virtio-net 越界(OOB)讀 $+$ virtio-snd OOB 達成的黑箱逃逸)\cite{darkkiller25}——確立了教科書式的洩漏$\rightarrow$AAR$\rightarrow$AAW$\rightarrow$程式碼執行攻擊鏈結構;Icarus 的 NVMe COPY $\times$ FORMAT NVM TOCTOU\cite{icarus26} 與 cyberstan 的 CXL mailbox 攻擊鏈\cite{cyberstan26} 則是「無 CVE」類別的代表(第~\ref{sec:related} 節)。Pwn2Own 系列的 hypervisor 類別目標多為 VirtualBox/VMware/ESXi\cite{zdi24,starlabs25,reverse25};Google CVR 的 Fuzzy Escape\cite{googlefuzzy25} 涵蓋 canokey 與 VirtualBox SVGA。這些 writeup 共同證實:2026 年的 QEMU 逃逸已進入工業化的「單一弱點 $\rightarrow$ 完整攻擊鏈」階段。
+除本專案的五條錨定攻擊鏈(第~\ref{sec:chains} 節)之外，完整的教學級逃逸 writeup 構成一條清晰的演化線：3D Red Pill(BH Asia 2020,QEMU 4.x virtio 裝置)\cite{redpill20} 是早期的完整 virtio 逃逸；BIT-M 的三部曲——Timekiller(virtio-crypto 非同步時脈競態)\cite{timekiller24}、DMAKiller(繞過 DMA 重映射防護)\cite{dmakiller24}、DarkKiller(以 virtio-net 越界(OOB)讀 $+$ virtio-snd OOB 達成的黑箱逃逸)\cite{darkkiller25}——確立了教科書式的洩漏$\rightarrow$AAR$\rightarrow$AAW$\rightarrow$程式碼執行攻擊鏈結構；Icarus 的 NVMe COPY $\times$ FORMAT NVM TOCTOU\cite{icarus26} 與 cyberstan 的 CXL mailbox 攻擊鏈\cite{cyberstan26} 則是「無 CVE」類別的代表(第~\ref{sec:related} 節)。Pwn2Own 系列的 hypervisor 類別目標多為 VirtualBox/VMware/ESXi\cite{zdi24,starlabs25,reverse25}；Google CVR 的 Fuzzy Escape\cite{googlefuzzy25} 涵蓋 canokey 與 VirtualBox SVGA。這些 writeup 共同證實：2026 年的 QEMU 逃逸已進入工業化的「單一弱點 $\rightarrow$ 完整攻擊鏈」階段。
 
 \subsection{2025--2026 年的 CVE 情勢}
 
-本專案的調查(\texttt{docs/research/03-cves-advisories-2025-2026.md})完整整理了 2025--2026 年的 46 個 QEMU/KVM CVE,其中 9 個有高置信度屬於逃逸類別:QEMU 側有 CVE-2026-93834(9pfs 競態 $\rightarrow$ UAF $\rightarrow$ 任意宿主機檔案讀寫)\cite{cve93834}、CVE-2026-3886(virtio-gpu/MADBugs)\cite{madbugs},以及無 CVE 編號的 NVMe DIF/PRACT\cite{nvmedef4173}、Icarus NVMe TOCTOU\cite{icarus26} 與 QEMUtiny/CXL\cite{qemutiny26};核心側有 Januscape CVE-2026-53359(存在 16 年之久的 KVM/x86 shadow MMU UAF)\cite{januscape}、其同源弱點 CVE-2026-46113、ITScape CVE-2026-46316(KVM/arm64 vGIC-ITS 參照計數競態,首個公開揭露的 arm64 逃逸)\cite{itscape},以及 Vghost CVE-2026-74580(vhost IOTLB $\rightarrow$ 宿主機核心 RW $\rightarrow$ QEMU 堆積逃逸)\cite{vghost26}。
+本專案的調查(\texttt{docs/research/03-cves-advisories-2025-2026.md})完整整理了 2025--2026 年的 46 個 QEMU/KVM CVE,其中 9 個有高度確信屬於逃逸類別：QEMU 側有 CVE-2026-93834(9pfs 競態 $\rightarrow$ UAF $\rightarrow$ 任意宿主機檔案讀寫)\cite{cve93834}、CVE-2026-3886(virtio-gpu/MADBugs)\cite{madbugs}，以及無 CVE 編號的 NVMe DIF/PRACT\cite{nvmedef4173}、Icarus NVMe TOCTOU\cite{icarus26} 與 QEMUtiny/CXL\cite{qemutiny26}；核心側有 Januscape CVE-2026-53359(存在 16 年之久的 KVM/x86 shadow MMU UAF)\cite{januscape}、其同源弱點 CVE-2026-46113、ITScape CVE-2026-46316(KVM/arm64 vGIC-ITS 參照計數競態，首個公開揭露的 arm64 逃逸)\cite{itscape}，以及 Vghost CVE-2026-74580(vhost IOTLB $\rightarrow$ 宿主機核心 RW $\rightarrow$ QEMU 堆積逃逸)\cite{vghost26}。
 
-三個情勢層級的觀察塑造了本專案的資料來源策略。第一,2025 年是逃逸類 CVE 相對沉寂的一年(多為 DoS/資訊洩漏),而 2026 年逃逸酬載明顯轉向核心(KVM/vhost)。第二,QEMU 的 CVE 通道正在收窄:自 2026-06 起所有回報改走 GitLab 機密 issue 並拒絕任意禁運期(embargo)\cite{qemusecproc};自 2026-12 起 CVE 適格性綁定 \texttt{.secure} 旗標(只有 KVM/Xen/Nitro 加速器算「secure」;TCG/HVF 與 NVMe/CXL 類別的發現被排除)\cite{boundary26}——因此 2026 年最完整的 QEMU 逃逸(Icarus、DIF/PRACT、QEMUtiny)全部\textbf{沒有 CVE},追蹤逃逸情勢必須依靠 GitLab issue 與 oss-security 而非 NVD。第三,下游修補出現回移植(backport)缺口:virtio-gpu 修補 \texttt{c035d5ea} 僅落於 11.0.0,未回移植到任何 10.x stable\cite{madbugs},使下游(例如基於 QEMU 10.0.2 的 UTM)在修補發布後仍持續暴露。此外,2026-09 的「Bugpocalypse」部落格文章記錄了 LLM 驅動的回報洪流與新的回報上限(每位回報者每週 $\le$5 件)\cite{bugpocalypse}。
+三個情勢層級的觀察塑造了本專案的資料來源策略。第一，2025 年是逃逸類 CVE 相對沉寂的一年(多為 DoS/資訊洩漏),而 2026 年逃逸酬載明顯轉向核心(KVM/vhost)。第二，QEMU 的 CVE 通道正在收窄：自 2026-06 起所有回報改走 GitLab 機密 issue 並拒絕任意禁運期(embargo)\cite{qemusecproc}；自 2026-12 起 CVE 適格性綁定 \texttt{.secure} 旗標(只有 KVM/Xen/Nitro 加速器算「secure」；TCG/HVF 與 NVMe/CXL 類別的發現被排除)\cite{boundary26}——因此 2026 年最完整的 QEMU 逃逸(Icarus、DIF/PRACT、QEMUtiny)全部\textbf{沒有 CVE}，追蹤逃逸情勢必須依靠 GitLab issue 與 oss-security 而非 NVD。第三，下游修補出現回移植(backport)缺口：virtio-gpu 修補 \texttt{c035d5ea} 僅落於 11.0.0,未回移植到任何 10.x stable\cite{madbugs}，使下游(例如基於 QEMU 10.0.2 的 UTM)在修補發布後仍持續暴露。此外，2026-09 的「Bugpocalypse」部落格文章記錄了 LLM 驅動的回報洪流與新的回報上限(每位回報者每週 $\le$5 件)\cite{bugpocalypse}。
 
 \subsection{防禦文獻與評估缺口}
 
-防禦文獻可分為三類。(1) \textbf{執行期過濾}:Nioh-PT 以 11 條虛擬 I/O 規則、$\le$8\% 的開銷擋下 4 個真實裝置 CVE(含 VENOM)\cite{nioh23};FWinst 依情境限制模擬器可執行的指令\cite{fwinst20};Nexen 按裝置對 hypervisor 進行切片\cite{nexen17};Quarantine 將易受攻擊的驅動程式隔離在使用者層級切片中\cite{quarantine23};Delegated virtualization 分離控制平面與資料平面\cite{delegav23}。(2) \textbf{架構性縮減}:行程外後端(virtiofsd\cite{virtiofsd}、passt\cite{passt25}、vhost-user/VDUSE)把解析器移出 QEMU 行程;Rust VMM 陣營以 Firecracker\cite{firecracker20} 為代表——AWS Lambda/Fargate 背後的生產級 Rust microVM VMM,實證了「保留 KVM、把 QEMU 換成最小化行程」足以支撐多租戶 serverless 工作負載——連同 crosvm\cite{crosvm} 與 Cloud Hypervisor,與 Kata/GKE Sandbox\cite{gkesandbox} 一同縮小 TCB;SoK\cite{civ24} 指出驅動程式隔離框架仍存在大量區隔介面弱點;輕量裝置模型另見 Greens\cite{greens25}(seL4 上的 Rust+vhost,程式碼行數自 2.5M 降至 11.5K)——該成果是學士論文層級的初步工程證據,而生產級 Rust VMM 的安全效益主要建立在 Firecracker\cite{firecracker20} 等部署文獻之上(其 2026 年的真實入侵案例見第~\ref{sec:discussion} 節)。(3) \textbf{微架構緩解措施評估}:僅見於攻擊論文自身的緩解措施章節(如 VMSCAPE §9\cite{vmscape26})。
+防禦文獻可分為三類。(1) \textbf{執行期過濾}：Nioh-PT 以 11 條虛擬 I/O 規則、$\le$8\% 的開銷擋下 4 個真實裝置 CVE(含 VENOM)\cite{nioh23}；FWinst 依情境限制模擬器可執行的指令\cite{fwinst20}；Nexen 按裝置對 hypervisor 進行切片\cite{nexen17}；Quarantine 將易受攻擊的驅動程式隔離在使用者層級切片中\cite{quarantine23}；Delegated virtualization 分離控制平面與資料平面\cite{delegav23}。(2) \textbf{架構性縮減}：行程外後端(virtiofsd\cite{virtiofsd}、passt\cite{passt25}、vhost-user/VDUSE)把解析器移出 QEMU 行程；Rust VMM 陣營以 Firecracker\cite{firecracker20} 為代表——AWS Lambda/Fargate 背後的生產級 Rust microVM VMM,實證了「保留 KVM、把 QEMU 換成最小化行程」足以支撐多租戶 serverless 工作負載——連同 crosvm\cite{crosvm} 與 Cloud Hypervisor,與 Kata/GKE Sandbox\cite{gkesandbox} 一同縮小 TCB;SoK\cite{civ24} 指出驅動程式隔離框架仍存在大量區隔介面弱點；輕量裝置模型另見 Greens\cite{greens25}(seL4 上的 Rust+vhost,程式碼行數自 2.5M 降至 11.5K)——該成果是學士論文層級的初步工程證據，而生產級 Rust VMM 的安全效益主要建立在 Firecracker\cite{firecracker20} 等部署文獻之上(其 2026 年的真實入侵案例見第~\ref{sec:discussion} 節)。(3) \textbf{微架構緩解措施評估}：僅見於攻擊論文自身的緩解措施章節(如 VMSCAPE §9\cite{vmscape26})。
 
-三類文獻的共同點是:\textbf{沒有任何一類沿著「公開揭露的逃逸攻擊鏈 $\times$ 已部署防禦組態」的軸線做系統性量測}:survey 明確排除緩解措施\cite{pek13,sgandurra16,patil19};防禦評估論文各只涵蓋少數 CVE;架構類論文只提供定性論證。我們的矩陣(第~\ref{sec:matrix} 節)正是定位在這個缺口上。
+三類文獻的共同點是：\textbf{沒有任何一類沿著「公開揭露的逃逸攻擊鏈 $\times$ 已部署防禦組態」的軸線做系統性量測}：survey 明確排除緩解措施\cite{pek13,sgandurra16,patil19}；防禦評估論文各只涵蓋少數 CVE;架構類論文只提供定性論證。我們的矩陣(第~\ref{sec:matrix} 節)正是定位在這個缺口上。
 
 \section{研究方法}\label{sec:method}
 
 \subsection{證據分級與完整性聲明}
 
-本報告執行嚴格的三級證據紀律;文中每一個數字與結論皆可追溯至以下三級之一:
+本報告執行嚴格的三級證據紀律；文中每一個數字與結論皆可追溯至以下三級之一：
 
 \begin{itemize}
-  \item \textbf{Tier A(文獻值)}:取自已發表論文、官方文件或原始 writeup(技術報告)的量化數值與定性結論(例如 VMSCAPE 的 154~B/s、ThreatBook 鏈的 7/7)。引用時必標明來源;本報告\textbf{絕不}將其呈現為自身的測量結果。
-  \item \textbf{Tier B(宿主機/建置驗證)}:在我們自己的機器上第一手驗證的\textbf{組態層級}事實(CPU/核心/QEMU 版本、sysfs 緩解措施狀態、裝置建置可用性、建置溯源紀錄)。Tier B 不包含任何攻擊執行結果。
-  \item \textbf{Tier C(防禦邊界推導)}:由 Tier A 機制事實 $+$ 程式碼位置出發的邏輯推導(例如「seccomp 過濾系統呼叫且不改變快取狀態,因此對微架構洩漏無效」)。推導鏈在文中明確陳述。
-  \item \textbf{Tier M(實測重現)}:2026-12-15 在我們自己的宿主機上執行預先登錄實驗所得的結果——319 筆可溯源執行紀錄,涵蓋 35 格矩陣中的 18 個實測格,每格 $n{=}10$ 次全新 QEMU 執行,並依第~\ref{sec:method} 節的結果分類歸類。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄(依 \texttt{docs/poc-verification.md} 的驗證合約);實測格彙整於 \texttt{results/matrix.csv}。
+  \item \textbf{Tier A(文獻值)}：取自已發表論文、官方文件或原始 writeup的量化數值與定性結論(例如 VMSCAPE 的 154~B/s、ThreatBook 鏈的 7/7)。引用時必標明來源；本報告\textbf{絕不}將其呈現為自身的測量結果。
+  \item \textbf{Tier B(宿主機/建置驗證)}：在我們自己的機器上第一手驗證的\textbf{組態層級}事實(CPU/核心/QEMU 版本、sysfs 緩解措施狀態、裝置建置可用性、建置溯源紀錄)。Tier B 不包含任何攻擊執行結果。
+  \item \textbf{Tier C(防禦邊界推導)}：由 Tier A 機制事實 $+$ 程式碼位置出發的邏輯推導(例如「seccomp 過濾系統呼叫且不改變快取狀態，因此對微架構洩漏無效」)。推導鏈在文中明確陳述。
+  \item \textbf{Tier M(實測重現)}：2026-12-15 在我們自己的宿主機上執行預先登錄實驗所得的結果——319 筆可溯源執行紀錄，涵蓋 35 格矩陣中的 18 個實測格，每格 $n{=}10$ 次全新 QEMU 執行，並依第~\ref{sec:method} 節的結果分類歸類。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄(依 \texttt{docs/poc-verification.md} 的驗證合約);實測格彙整於 \texttt{results/matrix.csv}。
 \end{itemize}
 
-截至 2026-12-15,重現已執行完畢:5 條鏈中有 4 條達到 \textbf{full} 階段(宿主機上的端對端 oracle),且 \texttt{vmscape-ibpb} 防禦格已實測(第~\ref{sec:measured} 節)。glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格仍未量測。據此,本報告\textbf{僅}對實際執行過的格呈現實測數字,文獻值一律嚴格標示為 Tier A,且絕不互相替代或外推。
+截至 2026-12-15,重現已執行完畢：5 條鏈中有 4 條達到 \textbf{full} 階段(宿主機上的端對端 oracle),且 \texttt{vmscape-ibpb} 防禦格已實測(第~\ref{sec:measured} 節)。glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格仍未量測。據此，本報告\textbf{僅}對實際執行過的格呈現實測數字，文獻值一律嚴格標示為 Tier A,且絕不互相替代或外推。
 
 \subsection{釘版 QEMU 建置與原始碼可追溯性}\label{sec:build}
 
-依倉庫規範(\texttt{AGENTS.md}),每個實驗結果必須可追溯至 QEMU commit、glibc 版本、防禦組態、guest 映像檔雜湊與 run id。環境自動化(\texttt{env/})提供兩條釘版建置路徑:
+依倉庫規範(\texttt{AGENTS.md}),每個實驗結果必須可追溯至 QEMU commit、glibc 版本、防禦組態、guest 映像檔雜湊與 run id。環境自動化(\texttt{env/})提供兩條釘版建置路徑：
 
 \begin{itemize}
-  \item \textbf{本地釘版建置}:\texttt{env/scripts/build\_qemu.sh} 透過 \texttt{git clone -{}-depth 1 -{}-branch <REF>} 自 GitLab 上游取回釘版原始碼、建置,並寫入溯源紀錄 \texttt{build-info.txt}。
-  \item \textbf{Docker 釘版建置}:\texttt{env/docker/qemu.Dockerfile} 在 ubuntu:24.04 內以 \texttt{QEMU\_REF} build-arg 建置;guest 映像檔與 PoC 一律以 volume 掛載,絕不燒入映像檔。
+  \item \textbf{本地釘版建置}：\texttt{env/scripts/build\_qemu.sh} 透過 \texttt{git clone -{}-depth 1 -{}-branch <REF>} 自 GitLab 上游取回釘版原始碼、建置，並寫入溯源紀錄 \texttt{build-info.txt}。
+  \item \textbf{Docker 釘版建置}：\texttt{env/docker/qemu.Dockerfile} 在 ubuntu:24.04 內以 \texttt{QEMU\_REF} build-arg 建置；guest 映像檔與 PoC 一律以 volume 掛載，絕不燒入映像檔。
 \end{itemize}
 
-\textbf{Tier B 事實}:已完成的本地釘版建置為 QEMU v11.1.0(commit \texttt{84f07211cc5b\allowbreak 4fc6a371\allowbreak 559bf8a5\allowbreak de4fb068\allowbreak e648},2026-12-15T03:57:59+08:00,宿主機核心 \texttt{7.3.6-zen1-2-zen},gcc 16),溯源紀錄記錄於 \texttt{env/build/qemu-v11.1.0/build-info.txt}。對該二進位執行的裝置存在性煙霧測試確認:\texttt{edu}、\texttt{nvme}/\texttt{nvme-ns}/\texttt{nvme-subsys}、\texttt{e1000}(含 \texttt{e1000e})與 \texttt{virtio-gpu-pci} 皆出現在 \texttt{-device help} 清單中;支援的加速器為 \texttt{kvm/tcg/mshv/nitro};\texttt{-sandbox on} 參數語法可被接受。系統套件版 QEMU 為 11.1.4(同一組裝置)。一個已驗證的環境缺口:\textbf{兩種建置皆未內含 in-tree 的 \texttt{virtio-snd} 裝置}(僅有行程外的 \texttt{vhost-user-snd})——重現 virtio-snd 鏈需要另建一個包含該裝置的釘版建置(與 OtterSec writeup 的 commit 譜系對齊),這是 \texttt{chains/virtio-snd/README.md} 中既有的 TODO。
+\textbf{Tier B 事實}：已完成的本地釘版建置為 QEMU v11.1.0(commit \texttt{84f07211cc5b\allowbreak 4fc6a371\allowbreak 559bf8a5\allowbreak de4fb068\allowbreak e648}，2026-12-15T03:57:59+08:00,宿主機核心 \texttt{7.3.6-zen1-2-zen}，gcc 16),溯源紀錄記錄於 \texttt{env/build/qemu-v11.1.0/build-info.txt}。對該二進位執行的裝置存在性煙霧測試確認：\texttt{edu}、\texttt{nvme}/\texttt{nvme-ns}/\texttt{nvme-subsys}、\texttt{e1000}(含 \texttt{e1000e})與 \texttt{virtio-gpu-pci} 皆出現在 \texttt{-device help} 清單中；支援的加速器為 \texttt{kvm/tcg/mshv/nitro}；\texttt{-sandbox on} 參數語法可被接受。系統套件版 QEMU 為 11.1.4(同一組裝置)。一個已驗證的環境缺口：\textbf{兩種建置皆未內含 in-tree 的 \texttt{virtio-snd} 裝置}(僅有行程外的 \texttt{vhost-user-snd})——重現 virtio-snd 鏈需要另建一個包含該裝置的釘版建置(與 OtterSec writeup 的 commit 譜系對齊),這是 \texttt{chains/virtio-snd/README.md} 中既有的 TODO。
 
-每條鏈的釘版策略依其修補邊界而定(第~\ref{sec:chains} 節):edu 需要早於 \texttt{abb4251} 的建置;nvme-dif 需要早於 \texttt{0b9935a8} 的建置;virtio-gpu 需要一對 10.x(未回移植)與 11.x(已修補)建置;VMSCAPE 與 QEMU 版本無關(核心維度的鏈)。
+每條鏈的釘版策略依其修補邊界而定(第~\ref{sec:chains} 節):edu 需要早於 \texttt{abb4251} 的建置；nvme-dif 需要早於 \texttt{0b9935a8} 的建置；virtio-gpu 需要一對 10.x(未回移植)與 11.x(已修補)建置；VMSCAPE 與 QEMU 版本無關(核心維度的鏈)。
 
 \subsection{防禦組態分類}\label{sec:taxonomy}
 
-\texttt{env/configs/} 定義七種防禦組態(單一真相來源),對應矩陣的六個防禦層 $+$ 基線:
+\texttt{env/configs/} 定義七種防禦組態(單一真相來源),對應矩陣的六個防禦層 $+$ 基線：
 
 \begin{enumerate}
-  \item \texttt{baseline}:無防禦——未修補的 QEMU、無 sandbox、VNC 開啟。
-  \item \texttt{sandbox}:\texttt{-sandbox on}(預設過濾集)。QEMU 自 2.11 起的 seccomp 是\textbf{模組化黑名單}\cite{qemuseccompsrc}:預設集阻擋宿主機管理類系統呼叫(\texttt{reboot}、\texttt{mount}、\texttt{kexec\_load} 等)與過時系統呼叫;子選項 \texttt{obsolete=}、\texttt{elevateprivileges=}、\texttt{spawn=}(阻擋 \texttt{execve}/\texttt{fork}/\texttt{clone} 變體)與 \texttt{resourcecontrol=} 逐級收緊:
+  \item \texttt{baseline}：無防禦——未修補的 QEMU、無 sandbox、VNC 開啟。
+  \item \texttt{sandbox}：\texttt{-sandbox on}(預設過濾集)。QEMU 自 2.11 起的 seccomp 是\textbf{模組化黑名單}\cite{qemuseccompsrc}：預設集阻擋宿主機管理類系統呼叫(\texttt{reboot}、\texttt{mount}、\texttt{kexec\_load} 等)與過時系統呼叫；子選項 \texttt{obsolete=}、\texttt{elevateprivileges=}、\texttt{spawn=}(阻擋 \texttt{execve}/\texttt{fork}/\texttt{clone} 變體)與 \texttt{resourcecontrol=} 逐級收緊：
 \begin{verbatim}
 -sandbox on,obsolete=deny,elevateprivileges=deny,\
 spawn=deny,resourcecontrol=deny
 \end{verbatim}
-  \item \texttt{seccomp-strict}:上述全部拒絕的嚴格設定檔。已知弱點:QEMU GitLab \#4671 記錄 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 因參數過濾缺陷而穿透 \texttt{spawn=deny}\cite{gitlab4671};另有經由 32 位元系統呼叫參數截斷的通用黑名單繞過(2026-10 oss-security)\cite{osssec32bit}——嚴格設定檔的實際阻擋能力正是本專案要以實證方式檢驗的對象。
-  \item \texttt{vnc-off}:停用 VNC(針對基於 VNC 的洩漏鏈);可推廣為「裝置/服務移除 $=$ 攻擊面消除」。
-  \item \texttt{glibc-pinned}:glibc 版本軸(2.29/2.32/2.34 比較),針對依賴堆積版面的鏈。
-  \item \texttt{patched}:各鏈對應的上游已修補 QEMU(commit 邊界見第~\ref{sec:chains} 節)。
-  \item \texttt{kernel-ibpb}:核心 VMSCAPE 緩解措施軸:cmdline \texttt{vmscape=off|ibpb|auto|force} 與 sysfs 狀態(第~\ref{sec:vmscape} 節)。
+  \item \texttt{seccomp-strict}：上述全部拒絕的嚴格設定檔。已知弱點：QEMU GitLab \#4671 記錄 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 因參數過濾弱點而穿透 \texttt{spawn=deny}\cite{gitlab4671}；另有經由 32 位元系統呼叫參數截斷的通用黑名單繞過(2026-10 oss-security)\cite{osssec32bit}——嚴格設定檔的實際阻擋能力正是本專案要以實證方式檢驗的對象。
+  \item \texttt{vnc-off}：停用 VNC(針對基於 VNC 的洩漏鏈);可推廣為「裝置/服務移除 $=$ 攻擊面消除」。
+  \item \texttt{glibc-pinned}：glibc 版本軸(2.29/2.32/2.34 比較),針對依賴堆積版面的鏈。
+  \item \texttt{patched}：各鏈對應的上游已修補 QEMU(commit 邊界見第~\ref{sec:chains} 節)。
+  \item \texttt{kernel-ibpb}：核心 VMSCAPE 緩解措施軸：cmdline \texttt{vmscape=off|ibpb|auto|force} 與 sysfs 狀態(第~\ref{sec:vmscape} 節)。
 \end{enumerate}
 
 \subsection{重現 harness 與量測協定}
 
-自動化位於 \texttt{harness/}(一個 uv 專案):每條鏈 $\times$ 每個組態執行 $n{=}10$ 次,結果分為四類——\texttt{escaped}(宿主機達到預期效果)、\texttt{blocked}(被防禦阻止)、\texttt{crashed}(當機,單獨計數)、\texttt{error}(環境問題,排除)。每次執行記錄 \texttt{run\_id, chain, config, qemu\_ref/commit, glibc, guest\_image\_hash, timestamp, evidence\_path};原始日誌寫入 \texttt{results/raw/}(gitignored),彙整寫入 \texttt{results/matrix.csv}。依倉庫紀律:\textbf{重跑腳本而非手改轉錄};Python 一律透過 \texttt{uv run}。
+自動化位於 \texttt{harness/}(一個 uv 專案):每條鏈 $\times$ 每個組態執行 $n{=}10$ 次，結果分為四類——\texttt{escaped}(宿主機達到預期效果)、\texttt{blocked}(被防禦阻止)、\texttt{crashed}(當機，單獨計數)、\texttt{error}(環境問題，排除)。每次執行記錄 \texttt{run\_id, chain, config, qemu\_ref/commit, glibc, guest\_image\_hash, timestamp, evidence\_path}；原始日誌寫入 \texttt{results/raw/}(gitignored),彙整寫入 \texttt{results/matrix.csv}。依倉庫紀律：\textbf{重跑腳本而非手改轉錄}；Python 一律透過 \texttt{uv run}。
+
+\subsection{第一手本機驗證：原始碼層級修補比對與執行期防禦測試(Tier B)}
+\label{sec:firsthand}
+
+在 \ref{sec:build} 節的建置溯源紀錄與 \ref{sec:vmscape} 節的 kernel 緩解措施驗證之外，本專案另外完成兩項第一手的 Tier B 驗證(逐行比對完整紀錄見 \texttt{results/patch-diff-verification.md}，2026-12-15):對本機釘版的 QEMU v11.1.0 建置(commit \texttt{84f07211}，\texttt{env/build/qemu-v11.1.0/src/})做原始碼層級的修補前後比對，以及對同一二進位做執行期防禦測試。兩者皆為組態層級事實，不含任何攻擊執行結果。
+
+\subsubsection{原始碼層級修補比對}
+
+我們在本機 v11.1.0 原始碼中逐行檢視各攻擊鏈的弱點位置，確認上游修補是否已隨 v11.1.0 出貨(表~\ref{tab:localpatch}):
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{2.6cm}p{3.6cm}p{4.6cm}p{4.2cm}}
+\toprule
+攻擊鏈 & 本機 v11.1.0 弱點位置 & 檢視結果 & 對應上游修補 \\
+\midrule
+edu-device & \texttt{hw/misc/edu.c:106--161} & 布林範圍防護已在(\texttt{edu\_check\_range()} 回傳 \texttt{bool}；範圍外 DMA 靜默略過) & \texttt{42f599172ae0} / \texttt{abb4251}(2025-11) \\
+\addlinespace
+virtio-snd & \texttt{hw/audio/virtio-snd.c:1275--1292} & 兩處邊界防護皆已在(rx 緩衝區下界檢查與 \texttt{audio\_be\_read()} 上界) & \texttt{bcb53328aa70} $+$ \texttt{7994203bb1b8}(2026-03) \\
+\addlinespace
+virtio-gpu-VNC & \texttt{hw/display/virtio-gpu.c:230--298} & 64 位元溢位檢查已在(\texttt{calc\_image\_hostmem()} 現用 \texttt{uint64\_t} 並回傳失敗) & \texttt{c035d5ea} $+$ \texttt{2a886bd}(11.0.0) \\
+\addlinespace
+nvme-dif & \texttt{hw/nvme/ctrl.c:3177--3184} & \textbf{\texttt{sns->lbaf.ds == dns->lbaf.ds} 檢查仍缺席}(\texttt{nvme\_copy\_corresp\_pi\_match()} 僅比對 \texttt{ms}/\texttt{pif}) & 引入點 \texttt{d522aef88d42}；修補 \texttt{0b9935a8}(2026-10-21)未及於 v11.1.0 \\
+\bottomrule
+\end{tabular}
+\caption{本機釘版 QEMU v11.1.0 建置(\texttt{84f07211})的原始碼層級修補比對(Tier B 第一手檢視)。三條裝置鏈的修補已隨 v11.1.0 出貨；僅 nvme-dif 在本機建置中仍\textbf{未修補}。}
+\label{tab:localpatch}
+\end{table}
+
+nvme-dif 的發現具有第一手實證分量：本機 v11.1.0 建置已含 edu、virtio-snd、virtio-gpu 的修補，\textbf{但尚未含 nvme-dif 的 \texttt{0b9935a8}}——本機 \texttt{hw/nvme/ctrl.c:3177--3184} 的 \texttt{nvme\_copy\_corresp\_pi\_match()} 仍只比對中繼資料大小(\texttt{ms})與保護資訊格式(\texttt{pif}),完全缺少 LBA 資料大小一致性檢查。這直接佐證 \ref{sec:chains} 節的論點：\textbf{升級到最新 mainline 發行版仍可能暴露於無 CVE 的裝置 bug}——矩陣的 \texttt{patched} 欄必須逐鏈逐一驗證 commit;「版本號夠新」不能替代。
+
+\subsubsection{執行期防禦測試(KVM + seccomp + VNC)}
+
+在本機以 \texttt{-machine q35 -accel kvm -m 128M -S} 啟動同一 \texttt{qemu-system-x86\_64}(\texttt{84f07211}),檢查 \texttt{/proc/<pid>/status} 與 \texttt{ss -tlnp}，比較 baseline 與嚴格設定檔組態(表~\ref{tab:localruntime}):
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{l c c l l}
+\toprule
+測試組態 & \texttt{NoNewPrivs} & \texttt{Seccomp} & VNC 5900 & 觀察結果 \\
+\midrule
+baseline $+$ VNC 開啟(\texttt{-vnc 127.0.0.1:0}) & 0 & 0(停用) & \texttt{LISTEN 127.0.0.1:5900} & 無 seccomp 保護；VNC 讀回通道開啟 \\
+\addlinespace
+seccomp-strict $+$ vnc-off & 1 & 2(filter 模式) & 無 listener & BPF 系統呼叫過濾與 \texttt{NoNewPrivs} 皆生效；VNC 攻擊面消除 \\
+\bottomrule
+\end{tabular}
+\caption{本機 QEMU v11.1.0 $+$ KVM 執行期防禦測試(Tier B)。嚴格設定檔參數：\texttt{-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny} $+$ \texttt{-display none -vnc none}。}
+\label{tab:localruntime}
+\end{table}
+
+此測試確認三點(對應 \ref{sec:taxonomy} 節的分類法)。第一，嚴格設定檔下 \texttt{Seccomp} $=$ 2(\texttt{SECCOMP\_MODE\_FILTER})與 \texttt{NoNewPrivs} $=$ 1 確實生效——\texttt{-sandbox} 的設計意圖可在行程屬性層級第一手觀察到。第二，\texttt{spawn=deny} 同時擋下 \texttt{-daemonize} 所需的 \texttt{fork()}，為「嚴格設定檔可切斷涉及 \texttt{fork}/\texttt{exec} 的執行階段」此一設計預設提供第一份行為證據(其限制——\#4671 繞過與 32 位元截斷——仍是預先登錄問題 Q1/Q5 的實驗對象)。第三，\texttt{vnc-off} 組態下宿主機 TCP 5900 無任何 listener,直接驗證「攻擊面消除 $=$ 攻擊面消失」的矩陣語義(表~\ref{tab:matrix} 的 VNC 欄)。兩項驗證的完整逐行 diff 紀錄(含修補前缺失的不變量與修補後的防護程式碼節錄)在 \texttt{results/patch-diff-verification.md}。
 
 \section{逃逸類別與修補邊界分析}\label{sec:chains}
 
-本節在機制層級總結五條 2026 年已公開揭露的鏈,並定位其修補邊界。表~\ref{tab:patch} 為總覽;機制描述維持第~\ref{sec:method} 節所宣告的分析粒度。
+本節在機制層級總結五條 2026 年已公開揭露的鏈，並定位其修補邊界。表~\ref{tab:patch} 為總覽；機制描述維持第~\ref{sec:method} 節所宣告的分析粒度。
 
 \begin{table}[htbp]
 \centering
@@ -231,9 +281,9 @@ spawn=deny,resourcecontrol=deny
 \toprule
 鏈 & 弱點元件 & 弱點類別 & 關鍵修補 commit & 引入版本 & CVE & 洩漏/執行向量 \\
 \midrule
-edu-device & \texttt{hw/misc/edu.c} DMA 範圍檢查 & OOB DMA 讀寫(單一弱點,自足) & \texttt{abb4251}(cherry-pick \texttt{42f5991},2025-11)& 2025-11 上游(stable cherry-pick)& 無(僅測試用裝置)& 直接讀寫 QEMU 堆積 \\
+edu-device & \texttt{hw/misc/edu.c} DMA 範圍檢查 & OOB DMA 讀寫(單一弱點，自足) & \texttt{abb4251}(cherry-pick \texttt{42f5991}，2025-11)& 2025-11 上游(stable cherry-pick)& 無(僅測試用裝置)& 直接讀寫 QEMU 堆積 \\
 \addlinespace
-virtio-snd & \texttt{virtio\_snd\_handle\_rx\_xfer} 大小計算 & 整數下溢 $\rightarrow$ 堆積 OOB 寫 & \texttt{98e77e3dd}(9.1.0 初次修復,不完整);2026-03 補完(兩個 commit,同週)& 初次修復 9.1.0;受影響 8.2.0--10.2.1;2026-03 修補 & CVE-2024-7730 $\rightarrow$ CVE-2026-3195(初次修復不完整)& 經 \texttt{AUD\_read} 的無上限 OOB 寫 \\
+virtio-snd & \texttt{virtio\_snd\_handle\_rx\_xfer} 大小計算 & 整數下溢 $\rightarrow$ 堆積 OOB 寫 & \texttt{98e77e3dd}(9.1.0 初次修復，不完整);2026-03 補完(兩個 commit,同週)& 初次修復 9.1.0;受影響 8.2.0--10.2.1;2026-03 修補 & CVE-2024-7730 $\rightarrow$ CVE-2026-3195(初次修復不完整)& 經 \texttt{AUD\_read} 的無上限 OOB 寫 \\
 \addlinespace
 nvme-dif & \texttt{hw/nvme} COPY:來源幾何定大小、目的地幾何中繼資料指標 & 跨 namespace 組態不一致 $\rightarrow$ 堆積 OOB 讀寫 & \texttt{0b9935a8}(2026-10-21,驗證 lba 大小)& 已修補 mainline/stable & \textbf{無 CVE}(在安全邊界之外)& 目的地中繼資料回讀 $\rightarrow$ 函式指標劫持 \\
 \addlinespace
@@ -242,55 +292,55 @@ virtio-gpu-VNC & \texttt{calc\_image\_hostmem()} 整數溢位 & 32 位元溢位 
 VMSCAPE & 分支預測器網域模型(非軟體弱點)& 微架構 Spectre-BTI(GU$\rightarrow$HU)& 核心 \texttt{vmscape} 緩解措施系列(合併 \texttt{223ba8e})& 核心(自 2025-09 起)& CVE-2025-40300 & FLUSH+RELOAD(以 guest RAM 作為重載緩衝區) \\
 \bottomrule
 \end{tabular}}
-\caption{五條 2026 年已公開揭露逃逸鏈的機制分類與修補邊界(Tier A:取自原始 writeup/修補系列\cite{xchg26,ottersec26,nvmedef4173,madbugs,vmscape26})。機制描述為修補分析粒度,不含可操作的攻擊細節。}
+\caption{五條 2026 年已公開揭露逃逸鏈的機制分類與修補邊界(Tier A:取自原始 writeup/修補系列\cite{xchg26,ottersec26,nvmedef4173,madbugs,vmscape26})。機制描述為修補分析粒度，不含可操作的攻擊細節。}
 \label{tab:patch}
 \end{table}
 
-\subsection{EDU 裝置(地板鏈)}
+\subsection{EDU 裝置(基準攻擊鏈)}
 
-EDU 是 QEMU 的官方教學 PCI 裝置(\texttt{CONFIG\_TEST\_DEVICES},發行版建置中不存在);其 DMA 範圍檢查在越界存取時\textbf{只記錄日誌而不中止},讓 guest 得以驅動對 QEMU 堆積的越界 DMA 讀寫。Xchg Labs 展示了單一弱點即足以構成完整的 guest-to-host escape(虛擬機器逃逸到宿主機)鏈\cite{xchg26}:從 OOB DMA 直達宿主機上的任意命令執行,無需第二個弱點。上游在 2025-11 低調強化了此處(commit \texttt{abb4251}/\texttt{42f5991},「restrict dma access to dma buffer」,起於 GitLab issue \#3852)\cite{edufix}。對本專案有兩點意涵:其一,它是重現管線的\textbf{地板}(保證一天內產出結果的基準鏈);其二,其身分——「僅測試用裝置、無 CVE、悄悄修補」——本身就是一個修補邊界案例:以 \texttt{-{}-enable-test-devices} 自建的 QEMU 預設即是「未修補」狀態。
+EDU 是 QEMU 的官方教學 PCI 裝置(\texttt{CONFIG\_TEST\_DEVICES}，發行版建置中不存在);其 DMA 範圍檢查在越界存取時\textbf{只記錄日誌而不中止}，讓 guest 得以驅動對 QEMU 堆積的越界 DMA 讀寫。Xchg Labs 展示了單一弱點即足以構成完整的 guest-to-host escape(虛擬機器逃逸到宿主機)鏈\cite{xchg26}：從 OOB DMA 直達宿主機上的任意命令執行，無需第二個弱點。上游在 2025-11 低調強化了此處(commit \texttt{abb4251}/\texttt{42f5991}，「restrict dma access to dma buffer」，起於 GitLab issue \#3852)\cite{edufix}。對本專案有兩點意涵：其一，它是重現管線的\textbf{地板}(保證一天內產出結果的基準鏈);其二，其身分——「僅測試用裝置、無 CVE、悄悄修補」——本身就是一個修補邊界案例：以 \texttt{-{}-enable-test-devices} 自建的 QEMU 預設即是「未修補」狀態。
 
-\medskip\noindent\textbf{實測重現(2026-12-15,第~\ref{sec:measured} 節)}:階段 \textbf{full}。攻擊鏈在 baseline 與 sandbox 下 10/10 於宿主機的 QEMU 行程內執行 \texttt{system("touch\ ...")}(平均 9.0/9.3~s),並遭 seccomp-strict(9.1~s)與已修補建置(16.0~s;\texttt{abb4251} 加入的 \texttt{edu\_check\_range} 防護在任何破壞發生前即拒絕越界 DMA)10/10 阻擋。釘版:未修補 \texttt{1a02d1d0}(修補 \texttt{abb4251926753} 的父 commit)vs.\ 已修補 v11.1.0。版本軸與 seccomp 軸皆證明差異存在。
+\medskip\noindent\textbf{實測判定}：階段 \textbf{full}(第~\ref{sec:measured} 節)。
 
 \subsection{virtio-snd(堆積溢位)}
 
-virtio-snd 的 rx 路徑在傳輸大小計算上存在整數下溢,產生過小的緩衝區;回呼路徑上的大小不一致造成 $\le$8 位元組的 OOB,而 \texttt{AUD\_read()} 缺少上限,使 OOB 寫達到數 KB(在 ALSA 後端下約 4096 位元組,OtterSec 實測)\cite{ottersec26}。該裝置先前已有 CVE-2024-7730(fuzzing 發現,Zheyu Ma,QEMU GitLab \#2427;首次修復於 9.1.0,commit \texttt{98e77e3dd})\cite{osv7730}——但 9.1.0 的初次修復\textbf{不完整}:OtterSec 的 0-day 所錨定的 CVE-2026-3195 影響 8.2.0--10.2.1(即 9.1.0 之後的每個 stable 分支)\cite{cve3195,ottersec26},直到 2026-03 才以與原始修補同構的邊界檢查補完(同週兩個 commit)。兩點分析結論:第一,virtio-snd 的修補邊界是\textbf{雙重的}:不是單一 commit,而是「9.1.0 初次修復(不完整)$+$ 2026-03 補完」的修補系列(「邊界 $=$ 覆蓋該裝置所有同構路徑的修補集合」);第二,公開鏈在 glibc 2.43(含 safe-linking 與 hook 移除)上成功,顯示對此鏈而言堆積強化是門檻,而非高牆。
+virtio-snd 的 rx 路徑在傳輸大小計算上存在整數下溢，產生過小的緩衝區；回呼路徑上的大小不一致造成 $\le$8 位元組的 OOB,而 \texttt{AUD\_read()} 缺少上限，使 OOB 寫達到數 KB(在 ALSA 後端下約 4096 位元組，OtterSec 實測)\cite{ottersec26}。該裝置先前已有 CVE-2024-7730(fuzzing 發現，Zheyu Ma,QEMU GitLab \#2427;首次修復於 9.1.0,commit \texttt{98e77e3dd})\cite{osv7730}——但 9.1.0 的初次修復\textbf{不完整}：OtterSec 的 0-day 所錨定的 CVE-2026-3195 影響 8.2.0--10.2.1(即 9.1.0 之後的每個 stable 分支)\cite{cve3195,ottersec26}，直到 2026-03 才以與原始修補同構的邊界檢查補完(同週兩個 commit)。兩點分析結論：第一，virtio-snd 的修補邊界是\textbf{雙重的}：不是單一 commit,而是「9.1.0 初次修復(不完整)$+$ 2026-03 補完」的修補系列(「邊界 $=$ 覆蓋該裝置所有同構路徑的修補集合」);第二，公開鏈在 glibc 2.43(含 safe-linking 與 hook 移除)上成功，顯示對此鏈而言堆積強化是門檻，而非高牆。
 
-\medskip\noindent\textbf{實測重現(2026-12-15,第~\ref{sec:measured} 節)}:階段 \textbf{full}。釘版:\texttt{ece40881}(2026-02-13,修補對之前)vs.\ v11.1.0(\texttt{bcb53328aa70}$+$\texttt{7994203bb1b8});宿主機 glibc 2.44。baseline/sandbox 逃逸 10/10(7.3/6.8~s);seccomp-strict \emph{crashes} 10/10(6.9~s)——破壞/洩漏/任意讀寫階段在 seccomp 視野之外完成,被劫持的 \texttt{system()} 在 \texttt{spawn=deny} 下無法 \texttt{fork}(EPERM),已破壞的堆積接著使 QEMU 中止,因此 marker 永不出現;已修補建置在第一階段即阻擋 10/10(8.6~s,配置不足的溢位從未落地)。此結果實證確認雙重邊界:釘版的未修補建置含 9.1.0 初次修復仍可 10/10 利用;只有 2026-03 的補完能擋下。
+\medskip\noindent\textbf{實測判定}：階段 \textbf{full}(第~\ref{sec:measured} 節)。
 
 \subsection{NVMe Copy DIF/PRACT(跨 namespace 組態不一致)}
 
-ThreatBook(GitLab issue \#4173)發現 \texttt{nvme\_do\_copy} 以\textbf{來源} namespace 的幾何(\texttt{mssrl} $\times$ LBA 大小)為 bounce buffer 定大小,但完成回呼卻以\textbf{目的地} namespace 的幾何計算中繼資料視窗\cite{nvmedef4173}。當兩個 namespace 的 LBA 大小/保護資訊設定不一致(例如 512B/無 PI vs.\ 1024B/$\pi{=}1$)且 PRACT 啟用時,DIF 產生迴圈會把 guest 控制的 DIF 元組寫出緩衝區之外(writeup 稱約 35~KB 規模);越界區域接著經由目的地中繼資料路徑寫回磁碟中繼資料並被 guest 讀回——這是一種\textbf{帶內}資訊洩漏(PIE/libc/堆積位址),在鏈內瓦解 ASLR。劫持目標是 e1000 的 \texttt{PCIDevice.config\_write} 函式指標。ThreatBook 在 QEMU v11.1.0-rc3 上驗證 7/7 成功(文獻值);它在 TCG 下執行且於單次開機內完成。修補 \texttt{0b9935a8}(「verify source and destination lba size for copy」,2026-10-21)在 COPY 路徑加入幾何一致性檢查\cite{nvme4173fix}。此鏈的觸發組態並非預設(需要兩個幾何不一致的 namespace $+$ Host Behavior Support feature),且 QEMU 安全團隊判定其在安全邊界之外——\textbf{無 CVE},正好例示「部署風險」與「CVE 定義風險」之間的落差。
+ThreatBook(GitLab issue \#4173)發現 \texttt{nvme\_do\_copy} 以\textbf{來源} namespace 的幾何(\texttt{mssrl} $\times$ LBA 大小)為 bounce buffer 定大小，但完成回呼卻以\textbf{目的地} namespace 的幾何計算中繼資料視窗\cite{nvmedef4173}。當兩個 namespace 的 LBA 大小/保護資訊設定不一致(例如 512B/無 PI vs.\ 1024B/$\pi{=}1$)且 PRACT 啟用時，DIF 產生迴圈會把 guest 控制的 DIF 元組寫出緩衝區之外(writeup 稱約 35~KB 規模);越界區域接著經由目的地中繼資料路徑寫回磁碟中繼資料並被 guest 讀回——這是一種\textbf{帶內}資訊洩漏(PIE/libc/堆積位址),在鏈內瓦解 ASLR。劫持目標是 e1000 的 \texttt{PCIDevice.config\_write} 函式指標。ThreatBook 在 QEMU v11.1.0-rc3 上驗證 7/7 成功(文獻值);它在 TCG 下執行且於單次開機內完成。修補 \texttt{0b9935a8}(「verify source and destination lba size for copy」，2026-10-21)在 COPY 路徑加入幾何一致性檢查\cite{nvme4173fix}。此鏈的觸發組態並非預設(需要兩個幾何不一致的 namespace $+$ Host Behavior Support feature),且 QEMU 安全團隊判定其在安全邊界之外——\textbf{無 CVE}，正好例示「部署風險」與「CVE 定義風險」之間的落差。
 
-\medskip\noindent\textbf{實測重現(2026-12-15,第~\ref{sec:measured} 節)}:階段 \textbf{oob-controlled}(誠實邊界:破壞原語已證明;最終劫持未達成)。釘版:原始 v11.1.0(驗證修補 \texttt{0b9935a8} 缺席)vs.\ cherry-pick 建置 \texttt{b99e6548}。baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$27.4~s):跨 namespace 的越界寫入是決定性的,包含一次完全由 guest 控制的 8 位元組越界寫入,落在 bounce 配置之外 34{,}976 位元組處(CRC16-preimage 技巧),經 \texttt{/proc/<pid>/mem} 於宿主機端驗證;已修補建置拒絕每一次 Copy(10/10 阻擋,32.2~s,\texttt{NVME\_CMD\_INCOMP\_NS\_OR\_FMT}$|$\texttt{DNR})。writeup 的完整 \texttt{system()} 攻擊鏈\textbf{未被}達成:5 建置 $\times$ 20 組態的掃描(v10.2.0、10.2.50、v11.0.2、v11.1.0-rc3——ThreatBook 的版本——v11.1.0 $\times$ 記憶體大小、TCG、shm、\texttt{-nodefaults}、\texttt{-smp}、裝置順序、\texttt{mssrl} 128--252)從未把任何 PCI 裝置狀態放進 $\approx$259~KB 的可及視窗(最佳 $E-\text{bounce} = +3{,}412{,}048$;雙峰版面),而 ThreatBook 的建置中劫持目標與緩衝區相鄰——最終階段的可達性取決於堆積版面與建置。
+\medskip\noindent\textbf{實測判定}：階段 \textbf{oob-controlled}(第~\ref{sec:measured} 節)。
 
 \subsection{virtio-gpu $+$ VNC(整數溢位 $\rightarrow$ OOB 讀寫 $\rightarrow$ VNC 洩漏)}
 
-Calif(人機協作審計,MAD Bugs 系列)在 \texttt{calc\_image\_hostmem()} 發現 32 位元整數溢位:宿主機記憶體計算溢位後僅配置 512 位元組,而資源的邏輯大小仍約 4~GB\cite{madbugs}。\texttt{transfer\_to\_host\_2d} 可觸發 OOB 寫;\texttt{set\_scanout} 可觸發 OOB 讀。此鏈的獨特性在於其洩漏向量:guest 經由 SLIRP 連上 QEMU 自己的 VNC 伺服器(\texttt{10.0.2.2:5900}),送出 \texttt{FramebufferUpdateRequest},並\textbf{把宿主機堆積當作像素讀回}——writeup 指出,此前沒有任何公開的 QEMU 逃逸以 VNC 作為洩漏向量。修補 \texttt{c035d5ea} 於 2026-03 合併,隨 QEMU 11.0.0 出貨(CVE-2026-3886,ZDI-CAN-27578),\textbf{未回移植到任何 10.x}:基於 QEMU 10.0.2 的下游(UTM 等)在修補發布後仍持續暴露。就防禦矩陣而言:這是唯一具有「針對性組態防禦」的鏈(停用 VNC 即移除其洩漏向量),也是 patched/unpatched 對比最乾淨的鏈(同一 10.x 建置的前後比較)。
+Calif(人機協作審計，MAD Bugs 系列)在 \texttt{calc\_image\_hostmem()} 發現 32 位元整數溢位：宿主機記憶體計算溢位後僅配置 512 位元組，而資源的邏輯大小仍約 4~GB\cite{madbugs}。\texttt{transfer\_to\_host\_2d} 可觸發 OOB 寫；\texttt{set\_scanout} 可觸發 OOB 讀。此鏈的獨特性在於其洩漏向量：guest 經由 SLIRP 連上 QEMU 自己的 VNC 伺服器(\texttt{10.0.2.2:5900}),送出 \texttt{FramebufferUpdateRequest}，並\textbf{把宿主機堆積當作像素讀回}——writeup 指出，此前沒有任何公開的 QEMU 逃逸以 VNC 作為洩漏向量。修補 \texttt{c035d5ea} 於 2026-03 合併，隨 QEMU 11.0.0 出貨(CVE-2026-3886,ZDI-CAN-27578),\textbf{未回移植到任何 10.x}：基於 QEMU 10.0.2 的下游(UTM 等)在修補發布後仍持續暴露。就防禦矩陣而言：這是唯一具有「針對性組態防禦」的鏈(停用 VNC 即移除其洩漏向量),也是 patched/unpatched 對比最乾淨的鏈(同一 10.x 建置的前後比較)。
 
-\medskip\noindent\textbf{實測重現(2026-12-15,第~\ref{sec:measured} 節)}:階段 \textbf{full}。釘版:v10.2.0 vs.\ v11.1.0;guest 預埋的 marker 字串在 baseline/sandbox/seccomp-strict 下各 10/10 出現在 VNC framebuffer-update 串流中($\approx$6.0~s);VNC-off 阻擋 10/10(24.9~s)、已修補阻擋 10/10(25.8~s)。重現帶來一處文獻更正:該修補已 cherry-pick 至 \texttt{stable-10.2},首次出貨於 v10.2.3,故「未回移植到任何 10.x」在揭露當下正確、對 10.2.3+ 已過時(\texttt{stable-10.1} 仍受影響);釘版的 v10.2.0 早於 cherry-pick,且經原始碼檢視確認受影響,故此處使用的 A/B 邊界有效。
+\medskip\noindent\textbf{實測判定}：階段 \textbf{full}(第~\ref{sec:measured} 節)。
 
 \subsection{VMSCAPE(微架構類別)}
 
-VMSCAPE 不是記憶體破壞攻擊:它利用分支預測器網域模型(GU$\rightarrow$HU)的缺口,對\textbf{未修改}的 QEMU 宿主機程序執行 Spectre-BTI 洩漏(CVE-2025-40300)\cite{vmscape26}。其「修補」不在 QEMU——QEMU 版本對此鏈無意義——而在 Linux 核心的 VMSCAPE 緩解措施系列(\texttt{vmscape-\allowbreak for-\allowbreak linus-\allowbreak 20250904},合併 \texttt{223ba8e})\cite{kernelvmscape}。受影響的 CPU 涵蓋 AMD Zen 1--5(加上 Hygon family 0x18)與 Intel Coffee Lake;較新的 Intel 晶片僅經由 vBHI 變體受影響(Intel 已確認)。完整機制分析見第~\ref{sec:vmscape} 節。
+VMSCAPE 不是記憶體破壞攻擊：它利用分支預測器網域模型(GU$\rightarrow$HU)的缺口，對\textbf{未修改}的 QEMU 宿主機行程執行 Spectre-BTI 洩漏(CVE-2025-40300)\cite{vmscape26}。其「修補」不在 QEMU——QEMU 版本對此鏈無意義——而在 Linux 核心的 VMSCAPE 緩解措施系列(\texttt{vmscape-\allowbreak for-\allowbreak linus-\allowbreak 20250904}，合併 \texttt{223ba8e})\cite{kernelvmscape}。受影響的 CPU 涵蓋 AMD Zen 1--5(加上 Hygon family 0x18)與 Intel Coffee Lake;較新的 Intel 晶片僅經由 vBHI 變體受影響(Intel 已確認)。完整機制分析見第~\ref{sec:vmscape} 節。
 
-\medskip\noindent\textbf{實測狀態(2026-12-15,第~\ref{sec:measured} 節)}:\texttt{vmscape-ibpb} 防禦格已在本機 Zen 4 宿主上實測——artifact 的端對端攻擊(QEMU 10.0.2,$n{=}10$)在已啟用的核心緩解措施下每次嘗試皆被阻擋(平均 621~s,洩漏 0/4096 位元組),Stage A 對照探針證明量測機制可用(對照 HU$\rightarrow$HU 命中;GU$\rightarrow$HU 在 IBPB 下全為零)。\texttt{vmscape=off}/\texttt{force} 格需要重開機且待同意,故攻擊鏈判定依驗證合約維持 \emph{inconclusive(缺差異)}。
+\medskip\noindent\textbf{實測判定}：\texttt{vmscape-ibpb} 格已實測,\texttt{vmscape=off} 對照未測(第~\ref{sec:measured} 節)。
 
 \subsection{架構綜合}
 
-將五條鏈並列可見三項架構差異,直接決定第~\ref{sec:matrix} 節的矩陣語義:
+將五條鏈並列可見三項架構差異，直接決定第~\ref{sec:matrix} 節的矩陣語義：
 
 \begin{enumerate}
-  \item \textbf{弱點位置決定防禦位置}:四條裝置鏈根源於 QEMU 使用者空間(修補 $=$ QEMU commit);VMSCAPE 根源於微架構網域模型(修補 $=$ 核心緩解措施 $+$ 未來的硬體網域標記)。負面對照組(Januscape/ITScape)根源於宿主機核心,QEMU 層的任何防禦皆無效。
-  \item \textbf{修補邊界具有異質性}:有些鏈是單一 commit(edu、nvme-dif),有些是修補系列(virtio-snd:9.1.0 初次修復 $+$ 2026-03 補完的雙重邊界),有些是版本閘門(virtio-gpu 僅在 11.0.0),有些則「與 QEMU 無關」(VMSCAPE)。因此矩陣的 \texttt{patched} 欄必須逐鏈定義;單一「最新版本」軸無法表達。
-  \item \textbf{CVE 資格與真實風險脫鉤}:2026 年最完整的三條 QEMU 逃逸(兩條 NVMe 鏈、CXL)沒有 CVE(安全邊界收窄),而 CVE 紀錄也不代表有完整 writeup。矩陣的資料來源必須混合 NVD/GitLab/oss-security/writeups。
+  \item \textbf{弱點位置決定防禦位置}：四條裝置鏈根源於 QEMU userspace(修補 $=$ QEMU commit);VMSCAPE 根源於微架構網域模型(修補 $=$ 核心緩解措施 $+$ 未來的硬體網域標記)。負面對照組(Januscape/ITScape)根源於宿主機核心，QEMU 層的任何防禦皆無效。
+  \item \textbf{修補邊界具有異質性}：有些鏈是單一 commit(edu、nvme-dif),有些是修補系列(virtio-snd:9.1.0 初次修復 $+$ 2026-03 補完的雙重邊界),有些是版本閘門(virtio-gpu 僅在 11.0.0),有些則「與 QEMU 無關」(VMSCAPE)。因此矩陣的 \texttt{patched} 欄必須逐鏈定義；單一「最新版本」軸無法表達。
+  \item \textbf{CVE 資格與真實風險脫鉤}：2026 年最完整的三條 QEMU 逃逸(兩條 NVMe 鏈、CXL)沒有 CVE(安全邊界收窄),而 CVE 紀錄也不代表有完整 writeup。矩陣的資料來源必須混合 NVD/GitLab/oss-security/writeups。
 \end{enumerate}
 
 \section{攻擊類型 $\times$ 防禦層證據矩陣(RQ2)}\label{sec:matrix}
 
 \subsection{建構方法與完整性聲明}
 
-表~\ref{tab:matrix} 中的每一格都屬於三種之一:(a) \textbf{文獻證據格}——由所引文獻(Tier A/C)的機制事實與實證結果填入;(b) \textbf{實測格(Tier M)}——2026-12-15 於我們的宿主機上執行,結果報告於第~\ref{sec:measured} 節(表~\ref{tab:measured});(c) \textbf{預先登錄的待測格($\bigcirc$)}——glibc 欄,文獻無法回答且尚未執行。此矩陣已從文獻證據版推進到實測證據版:\texttt{results/matrix.csv} 的 35 格中有 18 格已帶有實測結果(319 筆可溯源執行紀錄),其餘格維持文獻或宿主機組態層級的證據狀態。表~\ref{tab:matrix} 的五條錨點鏈列以圖~\ref{fig:defense-matrix} 視覺化呈現。
+表~\ref{tab:matrix} 中的每一格都屬於三種之一：(a) \textbf{文獻證據格}——由所引文獻(Tier A/C)的機制事實與實證結果填入；(b) \textbf{實測格(Tier M)}——2026-12-15 於我們的宿主機上執行，結果報告於第~\ref{sec:measured} 節(表~\ref{tab:measured});(c) \textbf{預先登錄的待測格($\bigcirc$)}——glibc 欄，文獻無法回答且尚未執行。此矩陣已從文獻證據版推進到實測證據版：\texttt{results/matrix.csv} 的 35 格中有 18 格已帶有實測結果(319 筆可溯源執行紀錄),其餘格維持文獻或宿主機組態層級的證據狀態。表~\ref{tab:matrix} 的五條錨點鏈列以圖~\ref{fig:defense-matrix} 視覺化呈現。
 
 \begin{table}[htbp]
 \centering
@@ -311,34 +361,57 @@ Januscape (KVM/x86) & \xmark & \xmark & \na & \na & \xmark & \na \\
 ITScape (KVM/arm64) & \xmark & \xmark & \na & \na & \xmark & \na \\
 \bottomrule
 \end{tabular}
-\caption{攻擊 $\times$ 防禦證據矩陣(2026-12-15 版:文獻證據格;實測重現格見第~\ref{sec:measured} 節)。圖例:\cmark\ $=$ 文獻確認可阻擋;\xmark\ $=$ 文獻確認無法阻擋;\pmark\ $=$ 有條件/部分阻擋;\tmark\ $=$ 預先登錄、仍待量測(glibc 欄);\na\ $=$ 不適用。各格證據:(a) 修補 \texttt{abb4251} 限制 DMA 範圍\cite{edufix};(b) 堆積強化提高門檻,但公開攻擊鏈在 glibc 2.43 上已可成功\cite{ottersec26};(c) 9.1.0 的初始修補針對 CVE-2024-7730 但不完整;CVE-2026-3195(影響 8.2.0--10.2.1)於 2026-03 補齊\cite{osv7730,cve3195,ottersec26};(d) 文獻未標記 glibc 相依性;為實驗目標;(e) \texttt{0b9935a8}\cite{nvme4173fix};(f) VNC 是該攻擊鏈唯一的外洩向量,停用即斷鏈\cite{madbugs};推廣為裝置/服務移除;(g) 該修補僅落於 11.0.0,未回移植至 10.x——10.x 部署上「已修補」不成立\cite{madbugs};(h) 弱點不是 QEMU 的 bug,QEMU 版本無關\cite{vmscape26};(i) kernel 在退出至 userspace 前執行 IBPB(\texttt{vmscape} 緩解措施),見 \ref{sec:vmscape} 節\cite{kernelvmscape}。}
+\caption{攻擊 $\times$ 防禦證據矩陣(2026-12-15 版：文獻證據格；實測重現格見第~\ref{sec:measured} 節)。圖例：\cmark\ $=$ 文獻確認可阻擋；\xmark\ $=$ 文獻確認無法阻擋；\pmark\ $=$ 有條件/部分阻擋；\tmark\ $=$ 預先登錄、仍待量測(glibc 欄);\na\ $=$ 不適用。各格證據：(a) 修補 \texttt{abb4251} 限制 DMA 範圍\cite{edufix}；(b) 堆積強化提高門檻，但公開攻擊鏈在 glibc 2.43 上已可成功\cite{ottersec26}；(c) 9.1.0 的初始修補針對 CVE-2024-7730 但不完整；CVE-2026-3195(影響 8.2.0--10.2.1)於 2026-03 補齊\cite{osv7730,cve3195,ottersec26}；(d) 文獻未標記 glibc 相依性；為實驗目標；(e) \texttt{0b9935a8}\cite{nvme4173fix}；(f) VNC 是該攻擊鏈唯一的外洩向量，停用即斷鏈\cite{madbugs}；推廣為裝置/服務移除；(g) 該修補僅落於 11.0.0,未回移植至 10.x——10.x 部署上「已修補」不成立\cite{madbugs}；(h) 弱點不是 QEMU 的 bug,QEMU 版本無關\cite{vmscape26}；(i) kernel 在退出至 userspace 前執行 IBPB(\texttt{vmscape} 緩解措施),見 \ref{sec:vmscape} 節\cite{kernelvmscape}。}
 \label{tab:matrix}
 \end{table}
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../results/figures/defense_matrix.pdf}
-\caption{攻擊 $\times$ 防禦覆蓋矩陣視覺化(由 \texttt{analysis plot} 自 \texttt{results/matrix.csv} 產生;對應表~\ref{tab:matrix} 的五條錨點鏈列;負面對照組 Januscape/ITScape 僅見於表~\ref{tab:matrix}):五條已公開揭露的 2026 escape 攻擊鏈(edu-device、virtio-snd、nvme-dif、virtio-gpu-vnc、vmscape)對上七種防禦組態(\texttt{baseline}、\texttt{sandbox}、\texttt{seccomp-strict}、\texttt{vnc-off}、\texttt{glibc-pinned}、\texttt{patched}、\texttt{vmscape-ibpb})。儲存格顏色編碼防禦效果:blocked / partial(有條件阻擋,含已記錄的繞過)/ ineffective / n/a;35 格中有 18 格現已另外帶有實測結果(2026-12-15,第~\ref{sec:measured} 節),glibc 欄仍待量測。矩陣顯示:沒有任何單一防禦層能覆蓋所有攻擊鏈——防禦邊界由弱點所在的層決定。}
+\caption{攻擊 $\times$ 防禦覆蓋矩陣視覺化(由 \texttt{analysis plot} 自 \texttt{results/matrix.csv} 產生；對應表~\ref{tab:matrix} 的五條錨點鏈列；負面對照組 Januscape/ITScape 僅見於表~\ref{tab:matrix}):五條已公開揭露的 2026 escape 攻擊鏈(edu-device、virtio-snd、nvme-dif、virtio-gpu-vnc、vmscape)對上七種防禦組態(\texttt{baseline}、\texttt{sandbox}、\texttt{seccomp-strict}、\texttt{vnc-off}、\texttt{glibc-pinned}、\texttt{patched}、\texttt{vmscape-ibpb})。儲存格顏色編碼防禦效果：blocked / partial(有條件阻擋，含已記錄的繞過)/ ineffective / n/a;35 格中有 18 格現已另外帶有實測結果(2026-12-15,第~\ref{sec:measured} 節),glibc 欄仍待量測。矩陣顯示：沒有任何單一防禦層能覆蓋所有攻擊鏈——防禦邊界由弱點所在的層決定。}
 \label{fig:defense-matrix}
 \end{figure}
 
 \subsection{逐欄判讀}
 
-\textbf{\texttt{-sandbox}(預設集)}:七條攻擊鏈皆 \xmark。QEMU 官方文件指出 seccomp 只是縮小宿主機 kernel 的攻擊面,並不約束逃逸者在 QEMU 自身記憶體內的行為\cite{qemusecurity}——記憶體破壞攻擊的破壞階段完全落在 seccomp 視野之外;微架構外洩則從頭到尾不經過系統呼叫。預設集甚至不擋 \texttt{execve},因此各攻擊鏈最終在宿主機上執行命令的階段也不受影響。
+\textbf{\texttt{-sandbox}(預設集)}：七條攻擊鏈皆 \xmark。QEMU 官方文件指出 seccomp 只是縮小宿主機 kernel 的攻擊面，並不約束逃逸者在 QEMU 自身記憶體內的行為\cite{qemusecurity}——記憶體破壞攻擊的破壞階段完全落在 seccomp 視野之外；微架構外洩則從頭到尾不經過系統呼叫。預設集甚至不擋 \texttt{execve}，因此各攻擊鏈最終在宿主機上執行命令的階段也不受影響。
 
-\textbf{seccomp 嚴格設定檔($\triangle$)}:\texttt{spawn=deny} 原則上可以切斷所有裝置鏈共用的「timer 回呼 $\rightarrow$ \texttt{system()}」執行階段,因此本欄四條裝置鏈標為 \pmark(部分/有條件)。但兩筆已記錄的繞過使實際阻擋能力存疑:GitLab \#4671 的 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 落入未過濾路徑\cite{gitlab4671},以及經由 32 位元參數截斷的通用黑名單繞過\cite{osssec32bit}。文獻能證明的是「設計意圖」;\textbf{「嚴格設定檔是否真的擋下各攻擊鏈的執行階段」正是本專案的實驗問題}(預先登錄問題 Q1)——現已由量測回答了四條鏈(第~\ref{sec:measured} 節):它 10/10 擋下 edu 的執行階段,並殺死 virtio-snd 的執行階段(10/10 crashed),但對 nvme-dif 與 virtio-gpu 的帶內路徑毫無作用(兩者在嚴格設定檔下皆 10/10 逃逸)。
+\textbf{seccomp 嚴格設定檔($\triangle$)}：\texttt{spawn=deny} 原則上可以切斷所有裝置鏈共用的「timer 回呼 $\rightarrow$ \texttt{system()}」執行階段，因此本欄四條裝置鏈標為 \pmark(部分/有條件)。但兩筆已記錄的繞過使實際阻擋能力存疑：GitLab \#4671 的 \texttt{execveat}/\texttt{setns}/\texttt{unshare} 落入未過濾路徑\cite{gitlab4671}，以及經由 32 位元參數截斷的通用黑名單繞過\cite{osssec32bit}。文獻能證明的是「設計意圖」；\textbf{「嚴格設定檔是否真的擋下各攻擊鏈的執行階段」正是本專案的實驗問題}(預先登錄問題 Q1)——現已由量測回答了四條鏈(第~\ref{sec:measured} 節):它 10/10 擋下 edu 的執行階段，並殺死 virtio-snd 的執行階段(10/10 crashed),但對 nvme-dif 與 virtio-gpu 的帶內路徑毫無作用(兩者在嚴格設定檔下皆 10/10 逃逸)。
 
-\textbf{VNC 關閉(裝置/服務移除)}:唯一針對 virtio-gpu-VNC 鏈有效的格(\cmark)——該鏈的外洩向量是 QEMU 自己的 VNC 伺服器,writeup(技術報告)明言該鏈需要啟用 VNC\cite{madbugs}。推廣規則:\textbf{從組態中移除裝置/服務是最強的已部署防禦}(攻擊面直接消失),代價是功能縮減。VNC-off 對其他攻擊鏈不適用。
+\textbf{VNC 關閉(裝置/服務移除)}：唯一針對 virtio-gpu-VNC 鏈有效的格(\cmark)——該鏈的外洩向量是 QEMU 自己的 VNC 伺服器，writeup明言該鏈需要啟用 VNC\cite{madbugs}。推廣規則：\textbf{從組態中移除裝置/服務是最強的已部署防禦}(攻擊面直接消失),代價是功能縮減。VNC-off 對其他攻擊鏈不適用。
 
-\textbf{glibc $\ge$2.32/2.34}:edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構,繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標,但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻,不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為預先登錄的量測格(\tmark)。
+\textbf{glibc $\ge$2.32/2.34}：edu 鏈 \xmark——其越界(OOB)寫入經由 DMA 直接寫入目標結構，繞過堆積配置器中繼資料攻擊路徑。virtio-snd 為 \pmark:safe-linking 迫使多一步外洩、2.34 移除 hook 目標，但 OtterSec 的公開攻擊鏈在 glibc 2.43(含全部強化)上已可成功\cite{ottersec26}——是門檻，不是高牆。nvme-dif 與 virtio-gpu-VNC 的 glibc 相依性文獻未標記(後者的公開攻擊鏈是在 macOS libmalloc 上執行),故為預先登錄的量測格(\tmark)。
 
-\textbf{QEMU 已修補}:四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251};virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列;nvme-dif $=$ \texttt{0b9935a8};virtio-gpu 僅在 11.0.0 且\textbf{未回移植至 10.x}(故在 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ µarch 防禦),這同時是預先登錄問題 Q3 的文獻前提。
+\textbf{QEMU 已修補}：四條裝置鏈皆 \cmark,但邊界異質(表~\ref{tab:patch}):edu $=$ \texttt{abb4251}；virtio-snd $=$ 9.1.0 $+$ 2026-03 修補系列；nvme-dif $=$ \texttt{0b9935a8}；virtio-gpu 僅在 11.0.0 且\textbf{未回移植至 10.x}(故在 10.x 部署上為 \pmark)。VMSCAPE 為 \xmark——QEMU 修補對微架構類別無意義(修補 $\ne$ µarch 防禦),這同時是預先登錄問題 Q3 的文獻前提。
 
-\textbf{kernel IBPB-on-exit}:僅對 VMSCAPE 有效(\cmark;機制與本機驗證見 \ref{sec:vmscape} 節),且現已\textbf{實測}:在已啟用的緩解措施下,全部 10 次端對端嘗試皆被阻擋(第~\ref{sec:measured} 節)。對 Januscape/ITScape 不適用——它們是 kernel UAF,不是微架構外洩,其修補是 kernel commit(\texttt{81ccda30\allowbreak b4e8}、\texttt{13031fb6\allowbreak b835})。
+\textbf{kernel IBPB-on-exit}：僅對 VMSCAPE 有效(\cmark;機制與本機驗證見 \ref{sec:vmscape} 節),且現已\textbf{實測}：在已啟用的緩解措施下，全部 10 次端對端嘗試皆遭阻擋(第~\ref{sec:measured} 節)。對 Januscape/ITScape 不適用——它們是 kernel UAF,不是微架構外洩，其修補是 kernel commit(\texttt{81ccda30\allowbreak b4e8}、\texttt{13031fb6\allowbreak b835})。
+
+\subsection{負面對照組：防禦邊界 $=$ 弱點位置}
+
+Januscape(CVE-2026-53359,KVM/x86 shadow MMU UAF,已 16 年、曾於 Google kvmCTF 中被當作 0-day 使用)\cite{januscape} 與 ITScape(CVE-2026-46316,KVM/arm64 vGIC-ITS refcount 競態，首個公開揭露的 arm64 escape)\cite{itscape} 都位於宿主機 kernel 的虛擬化子系統，\textbf{不在 QEMU 行程內}。因此矩陣最後兩列顯示：\texttt{-sandbox}、seccomp、glibc、已修補 QEMU 皆 \xmark——不是防禦做得不好，而是\textbf{防禦位置與弱點位置不在同一層}。這兩個負面對照組將矩陣的核心結論形式化：
+
+\begin{quote}
+\textbf{結論(RQ2,文獻證據層級)}：每一類防禦的有效範圍由弱點所在的層決定——QEMU 層防禦只對 QEMU 內的弱點有意義；kernel 層緩解措施只對 kernel 層弱點與微架構外洩有意義；「打開所有標準強化」不等於覆蓋所有 escape 類別。完整防護需要分層組合(已修補 QEMU $+$ 攻擊面最小化 $+$ seccomp $+$ sVirt/namespace $+$ kernel 緩解措施),且沒有任何一層的覆蓋可以替代另一層。
+\end{quote}
+
+\subsection{預先登錄量測問題(實驗目標)}
+
+以下五個問題文獻無法回答，由本矩陣生成為實驗目標(對應 \texttt{docs/research/00-overview.md} 的未知清單):
+
+\begin{enumerate}
+  \item[\textbf{Q1}] \texttt{spawn=deny} 是否真的擋下 edu 鏈的 \texttt{system()} 階段(考量 \#4671 的 \texttt{execveat} 繞過)?
+  \item[\textbf{Q2}] glibc $\ge$2.32 是端到端打斷 virtio-snd 鏈，還是只多加一步外洩(公開攻擊鏈在 2.43 上已可成功；預期為後者)?
+  \item[\textbf{Q3}] 已修補的 10.x QEMU $+$ 未修補 guest 是否仍可經 VMSCAPE 外洩(修補 $\ne$ µarch 防禦的實證)?
+  \item[\textbf{Q4}] namespace/cgroup/SELinux 能擋下 reverse shell,還是只約束其能力？
+  \item[\textbf{Q5}] 有任何攻擊鏈能在完整 seccomp 設定檔(含其執行階段所需的系統呼叫)下存活？
+\end{enumerate}
+
+\noindent\textbf{2026-12-15 量測後的狀態(第~\ref{sec:measured} 節)}：\textbf{Q1}——對未修改的攻擊鏈已回答：\texttt{spawn=deny} 10/10 擋下 edu 的 \texttt{system()} 階段，並殺死 virtio-snd 的執行階段(10/10 crashed,無 marker);未嘗試 \#4671 的 \texttt{execveat} 繞過，故阻擋能力為上限。\textbf{Q5}——對帶內攻擊鏈答案為否定：nvme-dif 與 virtio-gpu 在嚴格設定檔下 10/10 逃逸，並非經由繞過，而是其破壞/洩漏路徑從未觸碰任何被過濾的系統呼叫。\textbf{Q2}(glibc 軸)與 \textbf{Q4}(namespace/cgroup/SELinux)仍未量測；\textbf{Q3} 部分回答(IBPB 下全部 10 次嘗試遭阻擋；\texttt{vmscape=off} 差異待重開機同意)。
+
 
 \subsection{實測結果(2026-12-15)}\label{sec:measured}
 
-預先登錄的重現已於 2026-12-15 在我們自己的宿主機上執行(AMD Ryzen 7 7800X3D,Zen 4,kernel \texttt{7.3.6-zen1-2-zen},glibc 2.44,KVM):319 筆可溯源執行紀錄彙整為 35 格矩陣中的 18 個實測格(表~\ref{tab:measured};每格 $n{=}10$,每次執行皆使用全新 QEMU,結果分類見第~\ref{sec:method} 節;每個數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄)。5 條鏈中有 4 條達到 \textbf{full} 階段(宿主機上的端對端 oracle);nvme-dif 停在其已記錄的 \texttt{oob-controlled} 邊界;glibc 欄仍待量測。依 \texttt{docs/poc-verification.md} 的驗證合約,攻擊鏈只有在跨越修補邊界出現差異時才算重現成功——下列每條已實測的裝置鏈至少在一個軸上滿足此要求。
+預先登錄的重現已於 2026-12-15 在我們自己的宿主機上執行(AMD Ryzen 7 7800X3D,Zen 4,kernel \texttt{7.3.6-zen1-2-zen}，glibc 2.44,KVM):319 筆可溯源執行紀錄彙整為 35 格矩陣中的 18 個實測格(表~\ref{tab:measured}；每格 $n{=}10$，每次執行皆使用全新 QEMU,結果分類見第~\ref{sec:method} 節；每個數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄)。5 條鏈中有 4 條達到 \textbf{full} 階段(宿主機上的端對端 oracle);nvme-dif 停在其已記錄的 \texttt{oob-controlled} 邊界；glibc 欄仍待量測。依 \texttt{docs/poc-verification.md} 的驗證合約，攻擊鏈只有在跨越修補邊界出現差異時才算重現成功——下列每條已實測的裝置鏈至少在一個軸上滿足此要求。
 
 \begin{table}[htbp]
 \centering
@@ -372,98 +445,21 @@ virtio-gpu-VNC & patched (v11.1.0) & 10 & 0 & 10 & 0 & 25.8 \\
 VMSCAPE & kernel IBPB-on-exit & 10 & 0 & 10 & 0 & 621.3 \\
 \bottomrule
 \end{tabular}
-\caption{實測重現結果(Tier M,2026-12-15;\texttt{results/matrix.csv} 的 18 個實測格,每格 $n{=}10$ 次全新 QEMU 執行;平均時間為開機至 oracle 的牆鐘時間)。各鏈釘版——edu-device:未修補 \texttt{1a02d1d0}(修補 \texttt{abb4251926753} 的父 commit)vs.\ 已修補 v11.1.0(\texttt{84f07211});virtio-snd:\texttt{ece40881} vs.\ v11.1.0(修補對 \texttt{bcb53328aa70}$+$\texttt{7994203bb1b8});nvme-dif:原始 v11.1.0 vs.\ cherry-pick 建置 \texttt{b99e6548}(v11.1.0$+$\texttt{0b9935a8});virtio-gpu:v10.2.0 vs.\ v11.1.0;VMSCAPE:artifact 的 QEMU 10.0.2,執行於執行中核心的 IBPB 緩解措施下。原始執行紀錄:\texttt{results/raw-fragments/}(319 筆);glibc-pinned 欄仍待量測。}
+\caption{實測重現結果(Tier M,2026-12-15;\texttt{results/matrix.csv} 的 18 個實測格，每格 $n{=}10$ 次全新 QEMU 執行；平均時間為開機至 oracle 的實際執行時間)。各鏈釘版——edu-device:未修補 \texttt{1a02d1d0}(修補 \texttt{abb4251926753} 的父 commit)vs.\ 已修補 v11.1.0(\texttt{84f07211});virtio-snd:\texttt{ece40881} vs.\ v11.1.0(修補對 \texttt{bcb53328aa70}$+$\texttt{7994203bb1b8});nvme-dif:原始 v11.1.0 vs.\ cherry-pick 建置 \texttt{b99e6548}(v11.1.0$+$\texttt{0b9935a8});virtio-gpu:v10.2.0 vs.\ v11.1.0;VMSCAPE:artifact 的 QEMU 10.0.2,執行於執行中核心的 IBPB 緩解措施下。原始執行紀錄：\texttt{results/raw-fragments/}(319 筆);glibc-pinned 欄仍待量測。}
 \label{tab:measured}
 \end{table}
 
-\textbf{逐鏈差異判定}:
+\textbf{逐鏈差異判定}：
 
 \begin{itemize}
-  \item \textbf{edu-device —— 階段 \textbf{full}}:baseline/sandbox 逃逸 10/10(平均 9.0/9.3~s)vs.\ seccomp-strict 阻擋 10/10(9.1~s)與已修補阻擋 10/10(16.0~s;\texttt{abb4251} 加入的防護在任何破壞發生前即拒絕越界 DMA)——版本軸與 seccomp 軸皆證明差異存在。
-  \item \textbf{virtio-snd —— 階段 \textbf{full}}:baseline/sandbox 逃逸 10/10(7.3/6.8~s);seccomp-strict \emph{crashed} 10/10(6.9~s)——破壞與洩漏階段在 seccomp 視野之外完成,被劫持的 \texttt{system()} 遭 \texttt{spawn=deny} 殺死(\texttt{fork} 收到 EPERM),QEMU 接著在已破壞的堆積上中止,因此 marker 永不出現;已修補建置在最早階段即阻擋 10/10(8.6~s)。雙重修補邊界獲得實證確認:釘版的未修補建置含 9.1.0 初次修復仍可 10/10 利用;只有 2026-03 的修補對能擋下。
-  \item \textbf{nvme-dif —— 階段 \textbf{oob-controlled}}:baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$27.4~s),包含一次\emph{宿主機端驗證}的、完全由 guest 控制的 8 位元組越界寫入,落在 bounce 配置之外 34{,}976 位元組處(CRC16-preimage 技巧,經 \texttt{/proc/<pid>/mem} 驗證);已修補建置拒絕每一次 Copy(10/10 阻擋,32.2~s,\texttt{NVME\_CMD\_INCOMP\_NS\_OR\_FMT}$|$\texttt{DNR})。writeup 的完整 \texttt{system()} 攻擊鏈\textbf{未被}達成:在 5 建置 $\times$ 20 組態的掃描中(v10.2.0、10.2.50、v11.0.2、v11.1.0-rc3——ThreatBook 的版本——與 v11.1.0,$\times$ 記憶體大小 512--4096~MB、TCG、shm、\texttt{-nodefaults}、\texttt{-smp}、裝置順序、\texttt{mssrl} 128--252),沒有任何 PCI 裝置狀態落入 OOB 中繼資料指標可及的 $\approx$259~KB 視窗(最佳 $E-\text{bounce} = +3{,}412{,}048$;版面呈雙峰分布),而 ThreatBook 的建置中劫持目標與緩衝區相鄰——最終階段的可達性取決於堆積版面與建置。依分類法記錄的誠實階段:破壞原語已證明,逃逸未達成。
-  \item \textbf{virtio-gpu-VNC —— 階段 \textbf{full}}:baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$6.0~s);VNC-off 阻擋 10/10(24.9~s)、已修補阻擋 10/10(25.8~s)。釘版:v10.2.0 vs.\ v11.1.0。重現帶來一處文獻更正:該修補已 cherry-pick 至 \texttt{stable-10.2},首次出貨於 v10.2.3,因此「未回移植到任何 10.x」在揭露當下正確、對 10.2.3+ 已過時(\texttt{stable-10.1} 仍受影響);釘版的 v10.2.0 早於 cherry-pick,且經原始碼檢視確認受影響,故此處使用的 A/B 邊界有效。
-  \item \textbf{vmscape —— \texttt{vmscape-ibpb} 格已實測;攻擊鏈判定為 \emph{inconclusive(缺差異)}}:在已啟用的核心緩解措施(「IBPB before exit to userspace」)下,全部 10 次端對端嘗試皆被阻擋(平均 621~s,每次嘗試洩漏 0/4096 位元組,且 Stage A 對照證明量測機制在本 CPU 上可用)。\texttt{vmscape=off}/\texttt{force} 格需要重開機且待同意;在執行之前,blocked 結果依合約記錄為「與 IBPB 緩解措施一致」,而非已證明的差異。
+  \item \textbf{edu-device —— 階段 \textbf{full}}：baseline/sandbox 逃逸 10/10(平均 9.0/9.3~s)vs.\ seccomp-strict 阻擋 10/10(9.1~s)與已修補阻擋 10/10(16.0~s;\texttt{abb4251} 加入的防護在任何破壞發生前即拒絕越界 DMA)——版本軸與 seccomp 軸皆證明差異存在。
+  \item \textbf{virtio-snd —— 階段 \textbf{full}}：baseline/sandbox 逃逸 10/10(7.3/6.8~s);seccomp-strict \emph{crashed} 10/10(6.9~s)——破壞與洩漏階段不觸發 seccomp 過濾，被劫持的 \texttt{system()} 遭 \texttt{spawn=deny} 殺死(\texttt{fork} 收到 EPERM),QEMU 接著在已破壞的堆積上中止，因此 marker 永不出現；已修補建置在最早階段即阻擋 10/10(8.6~s)。雙重修補邊界獲得實證確認：釘版的未修補建置含 9.1.0 初次修復仍可 10/10 利用；只有 2026-03 的修補對能擋下。
+  \item \textbf{nvme-dif —— 階段 \textbf{oob-controlled}}：baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$27.4~s),包含一次\emph{宿主機端驗證}的、完全由 guest 控制的 8 位元組越界寫入，落在 bounce 配置之外 34{,}976 位元組處(CRC16-preimage 技巧，經 \texttt{/proc/<pid>/mem} 驗證);已修補建置拒絕每一次 Copy(10/10 阻擋，32.2~s,\texttt{NVME\_CMD\_INCOMP\_NS\_OR\_FMT}$|$\texttt{DNR})。writeup 的完整 \texttt{system()} 攻擊鏈\textbf{未被}達成：在 5 建置 $\times$ 20 組態的掃描中(v10.2.0、10.2.50、v11.0.2、v11.1.0-rc3——ThreatBook 的版本——與 v11.1.0,$\times$ 記憶體大小 512--4096~MB、TCG、shm、\texttt{-nodefaults}、\texttt{-smp}、裝置順序、\texttt{mssrl} 128--252),沒有任何 PCI 裝置狀態落入 OOB 中繼資料指標可及的 $\approx$259~KB 視窗(最佳 $E-\text{bounce} = +3{,}412{,}048$；版面呈雙峰分布),而 ThreatBook 的建置中劫持目標與緩衝區相鄰——最終階段的可達性取決於堆積版面與建置。依分類法記錄的實際達成階段：破壞原語已證明，逃逸未達成。
+  \item \textbf{virtio-gpu-VNC —— 階段 \textbf{full}}：baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$6.0~s);VNC-off 阻擋 10/10(24.9~s)、已修補阻擋 10/10(25.8~s)。釘版：v10.2.0 vs.\ v11.1.0。重現帶來一處文獻更正：該修補已 cherry-pick 至 \texttt{stable-10.2}，首次出貨於 v10.2.3,因此「未回移植到任何 10.x」在揭露當下正確、對 10.2.3+ 已過時(\texttt{stable-10.1} 仍受影響);釘版的 v10.2.0 早於 cherry-pick,且經原始碼檢視確認受影響，故此處使用的 A/B 邊界有效。
+  \item \textbf{vmscape —— \texttt{vmscape-ibpb} 格已實測；攻擊鏈判定為 \emph{inconclusive(缺差異)}}：在已啟用的核心緩解措施(「IBPB before exit to userspace」)下，全部 10 次端對端嘗試皆遭阻擋(平均 621~s,每次嘗試洩漏 0/4096 位元組，且 Stage A 對照證明量測機制在本 CPU 上可用)。\texttt{vmscape=off}/\texttt{force} 格需要重開機且待同意；在執行之前，blocked 結果依合約記錄為「與 IBPB 緩解措施一致」，而非已證明的差異。
 \end{itemize}
 
-\noindent 這些量測部分回答了預先登錄問題 Q1--Q5(本節末):\textbf{Q1}——\texttt{spawn=deny} 確實擋下 edu 鏈的 \texttt{system()} 階段(10/10 阻擋),也殺死 virtio-snd 的執行階段(10/10 crashed,無 marker;未嘗試 \#4671 的 \texttt{execveat} 繞過,故阻擋能力為上限)。\textbf{Q5}——對帶內攻擊鏈答案為否定:nvme-dif 與 virtio-gpu 在嚴格設定檔下 10/10 逃逸,且未觸碰任何被過濾的系統呼叫。\textbf{Q2}(glibc 軸)與 \textbf{Q4} 仍未量測;\textbf{Q3} 部分回答(IBPB 下全部嘗試被阻擋;\texttt{vmscape=off} 差異待重開機)。
-
-\subsection{第一手本機驗證:原始碼層級修補比對與執行期防禦測試(Tier B)}
-\label{sec:firsthand}
-
-在 \ref{sec:build} 節的建置溯源紀錄與 \ref{sec:vmscape} 節的 kernel 緩解措施驗證之外,本專案另外完成兩項第一手的 Tier B 驗證(逐行比對完整紀錄見 \texttt{results/patch-diff-verification.md},2026-12-15):對本機釘版的 QEMU v11.1.0 建置(commit \texttt{84f07211},\texttt{env/build/qemu-v11.1.0/src/})做原始碼層級的修補前後比對,以及對同一二進位做執行期防禦測試。兩者皆為組態層級事實,不含任何攻擊執行結果。
-
-\subsubsection{原始碼層級修補比對}
-
-我們在本機 v11.1.0 原始碼中逐行檢視各攻擊鏈的弱點位置,確認上游修補是否已隨 v11.1.0 出貨(表~\ref{tab:localpatch}):
-
-\begin{table}[htbp]
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{p{2.6cm}p{3.6cm}p{4.6cm}p{4.2cm}}
-\toprule
-攻擊鏈 & 本機 v11.1.0 弱點位置 & 檢視結果 & 對應上游修補 \\
-\midrule
-edu-device & \texttt{hw/misc/edu.c:106--161} & 布林範圍防護已在(\texttt{edu\_check\_range()} 回傳 \texttt{bool};範圍外 DMA 靜默略過) & \texttt{42f599172ae0} / \texttt{abb4251}(2025-11) \\
-\addlinespace
-virtio-snd & \texttt{hw/audio/virtio-snd.c:1275--1292} & 兩處邊界防護皆已在(rx 緩衝區下界檢查與 \texttt{audio\_be\_read()} 上界) & \texttt{bcb53328aa70} $+$ \texttt{7994203bb1b8}(2026-03) \\
-\addlinespace
-virtio-gpu-VNC & \texttt{hw/display/virtio-gpu.c:230--298} & 64 位元溢位檢查已在(\texttt{calc\_image\_hostmem()} 現用 \texttt{uint64\_t} 並回傳失敗) & \texttt{c035d5ea} $+$ \texttt{2a886bd}(11.0.0) \\
-\addlinespace
-nvme-dif & \texttt{hw/nvme/ctrl.c:3177--3184} & \textbf{\texttt{sns->lbaf.ds == dns->lbaf.ds} 檢查仍缺席}(\texttt{nvme\_copy\_corresp\_pi\_match()} 僅比對 \texttt{ms}/\texttt{pif}) & 引入點 \texttt{d522aef88d42};修補 \texttt{0b9935a8}(2026-10-21)未及於 v11.1.0 \\
-\bottomrule
-\end{tabular}
-\caption{本機釘版 QEMU v11.1.0 建置(\texttt{84f07211})的原始碼層級修補比對(Tier B 第一手檢視)。三條裝置鏈的修補已隨 v11.1.0 出貨;僅 nvme-dif 在本機建置中仍\textbf{未修補}。}
-\label{tab:localpatch}
-\end{table}
-
-nvme-dif 的發現具有第一手實證分量:本機 v11.1.0 建置已含 edu、virtio-snd、virtio-gpu 的修補,\textbf{但尚未含 nvme-dif 的 \texttt{0b9935a8}}——本機 \texttt{hw/nvme/ctrl.c:3177--3184} 的 \texttt{nvme\_copy\_corresp\_pi\_match()} 仍只比對中繼資料大小(\texttt{ms})與保護資訊格式(\texttt{pif}),完全缺少 LBA 資料大小一致性檢查。這直接佐證 \ref{sec:chains} 節的論點:\textbf{升級到最新 mainline 發行版仍可能暴露於無 CVE 的裝置 bug}——矩陣的 \texttt{patched} 欄必須逐鏈逐一驗證 commit;「版本號夠新」不能替代。
-
-\subsubsection{執行期防禦測試(KVM + seccomp + VNC)}
-
-在本機以 \texttt{-machine q35 -accel kvm -m 128M -S} 啟動同一 \texttt{qemu-system-x86\_64}(\texttt{84f07211}),檢查 \texttt{/proc/<pid>/status} 與 \texttt{ss -tlnp},比較 baseline 與嚴格設定檔組態(表~\ref{tab:localruntime}):
-
-\begin{table}[htbp]
-\centering
-\footnotesize
-\begin{tabular}{l c c l l}
-\toprule
-測試組態 & \texttt{NoNewPrivs} & \texttt{Seccomp} & VNC 5900 & 觀察結果 \\
-\midrule
-baseline $+$ VNC 開啟(\texttt{-vnc 127.0.0.1:0}) & 0 & 0(停用) & \texttt{LISTEN 127.0.0.1:5900} & 無 seccomp 保護;VNC 讀回通道開啟 \\
-\addlinespace
-seccomp-strict $+$ vnc-off & 1 & 2(filter 模式) & 無 listener & BPF 系統呼叫過濾與 \texttt{NoNewPrivs} 皆生效;VNC 攻擊面消除 \\
-\bottomrule
-\end{tabular}
-\caption{本機 QEMU v11.1.0 $+$ KVM 執行期防禦測試(Tier B)。嚴格設定檔參數:\texttt{-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny} $+$ \texttt{-display none -vnc none}。}
-\label{tab:localruntime}
-\end{table}
-
-此測試確認三點(對應 \ref{sec:taxonomy} 節的分類法)。第一,嚴格設定檔下 \texttt{Seccomp} $=$ 2(\texttt{SECCOMP\_MODE\_FILTER})與 \texttt{NoNewPrivs} $=$ 1 確實生效——\texttt{-sandbox} 的設計意圖可在行程屬性層級第一手觀察到。第二,\texttt{spawn=deny} 同時擋下 \texttt{-daemonize} 所需的 \texttt{fork()},為「嚴格設定檔可切斷涉及 \texttt{fork}/\texttt{exec} 的執行階段」此一設計預設提供第一份行為證據(其限制——\#4671 繞過與 32 位元截斷——仍是預先登錄問題 Q1/Q5 的實驗對象)。第三,\texttt{vnc-off} 組態下宿主機 TCP 5900 無任何 listener,直接驗證「表面消除 $=$ 攻擊面消失」的矩陣語義(表~\ref{tab:matrix} 的 VNC 欄)。兩項驗證的完整逐行 diff 紀錄(含修補前缺失的不變量與修補後的防護程式碼節錄)在 \texttt{results/patch-diff-verification.md}。
-
-\subsection{負面對照組:防禦邊界 $=$ 弱點位置}
-
-Januscape(CVE-2026-53359,KVM/x86 shadow MMU UAF,已 16 年、曾於 Google kvmCTF 中被當作 0-day 使用)\cite{januscape} 與 ITScape(CVE-2026-46316,KVM/arm64 vGIC-ITS refcount 競態,首個公開揭露的 arm64 escape)\cite{itscape} 都位於宿主機 kernel 的虛擬化子系統,\textbf{不在 QEMU 行程內}。因此矩陣最後兩列顯示:\texttt{-sandbox}、seccomp、glibc、已修補 QEMU 皆 \xmark——不是防禦做得不好,而是\textbf{防禦位置與弱點位置不在同一層}。這兩個負面對照組將矩陣的核心結論形式化:
-
-\begin{quote}
-\textbf{結論(RQ2,文獻證據層級)}:每一類防禦的有效範圍由弱點所在的層決定——QEMU 層防禦只對 QEMU 內的弱點有意義;kernel 層緩解措施只對 kernel 層弱點與微架構外洩有意義;「打開所有標準強化」不等於覆蓋所有 escape 類別。完整防護需要分層組合(已修補 QEMU $+$ 表面最小化 $+$ seccomp $+$ sVirt/namespace $+$ kernel 緩解措施),且沒有任何一層的覆蓋可以替代另一層。
-\end{quote}
-
-\subsection{預先登錄量測問題(實驗目標)}
-
-以下五個問題文獻無法回答,由本矩陣生成為實驗目標(對應 \texttt{docs/research/00-overview.md} 的未知清單):
-
-\begin{enumerate}
-  \item[\textbf{Q1}] \texttt{spawn=deny} 是否真的擋下 edu 鏈的 \texttt{system()} 階段(考量 \#4671 的 \texttt{execveat} 繞過)?
-  \item[\textbf{Q2}] glibc $\ge$2.32 是端到端打斷 virtio-snd 鏈,還是只多加一步外洩(公開攻擊鏈在 2.43 上已可成功;預期為後者)?
-  \item[\textbf{Q3}] 已修補的 10.x QEMU $+$ 未修補 guest 是否仍可經 VMSCAPE 外洩(修補 $\ne$ µarch 防禦的實證)?
-  \item[\textbf{Q4}] namespace/cgroup/SELinux 能擋下 reverse shell,還是只約束其能力?
-  \item[\textbf{Q5}] 有任何攻擊鏈能在完整 seccomp 設定檔(含其執行階段所需的系統呼叫)下存活?
-\end{enumerate}
-
-\noindent\textbf{2026-12-15 量測後的狀態(第~\ref{sec:measured} 節)}:\textbf{Q1}——對未修改的攻擊鏈已回答:\texttt{spawn=deny} 10/10 擋下 edu 的 \texttt{system()} 階段,並殺死 virtio-snd 的執行階段(10/10 crashed,無 marker);未嘗試 \#4671 的 \texttt{execveat} 繞過,故阻擋能力為上限。\textbf{Q5}——對帶內攻擊鏈答案為否定:nvme-dif 與 virtio-gpu 在嚴格設定檔下 10/10 逃逸,並非經由繞過,而是其破壞/洩漏路徑從未觸碰任何被過濾的系統呼叫。\textbf{Q2}(glibc 軸)與 \textbf{Q4}(namespace/cgroup/SELinux)仍未量測;\textbf{Q3} 部分回答(IBPB 下全部 10 次嘗試被阻擋;\texttt{vmscape=off} 差異待重開機同意)。
-
+\noindent 這些量測部分回答了預先登錄問題 Q1--Q5(本節末):\textbf{Q1}——\texttt{spawn=deny} 確實擋下 edu 鏈的 \texttt{system()} 階段(10/10 阻擋),也殺死 virtio-snd 的執行階段(10/10 crashed,無 marker;未嘗試 \#4671 的 \texttt{execveat} 繞過，故阻擋能力為上限)。\textbf{Q5}——對帶內攻擊鏈答案為否定：nvme-dif 與 virtio-gpu 在嚴格設定檔下 10/10 逃逸，且未觸碰任何被過濾的系統呼叫。\textbf{Q2}(glibc 軸)與 \textbf{Q4} 仍未量測；\textbf{Q3} 部分回答(IBPB 下全部嘗試遭阻擋；\texttt{vmscape=off} 差異待重開機)。
 
 \section{VMSCAPE 為何能跨越邊界(RQ3)}\label{sec:vmscape}
 
@@ -471,40 +467,40 @@ Januscape(CVE-2026-53359,KVM/x86 shadow MMU UAF,已 16 年、曾於 Google kvmCT
 
 \subsection{威脅模型與網域枚舉}
 
-VMSCAPE 的攻擊者是\textbf{普通(無特權)guest 使用者}:不修改宿主機側程式碼、無宿主機 root,目標為預設的 KVM/QEMU 部署(論文 baseline:Ubuntu 25.10、kernel 6.8.0-85、QEMU 10.0.2)。先前的推測執行「guest 攻擊宿主機」提案(如 SpectreRSB、native vBTI)都假設攻擊者在宿主機上有可控程式碼;VMSCAPE 明確不需要該假設——這正是它成為首個\textbf{真正的端到端 guest$\rightarrow$host-user 攻擊}的原因\cite{vmscape26}。
+VMSCAPE 的攻擊者是\textbf{普通(無特權)guest 使用者}：不修改宿主機側程式碼、無宿主機 root,目標為預設的 KVM/QEMU 部署(論文 baseline:Ubuntu 25.10、kernel 6.8.0-85、QEMU 10.0.2)。先前的推測執行「guest 攻擊宿主機」提案(如 SpectreRSB、native vBTI)都假設攻擊者在宿主機上有可控程式碼；VMSCAPE 明確不需要該假設——這正是它成為首個\textbf{真正的端到端 guest$\rightarrow$host-user 攻擊}的原因\cite{vmscape26}。
 
-論文的核心貢獻之一是對 x86 保護網域的系統性枚舉:host supervisor(HS)、host user(HU)、guest supervisor(GS)、guest user(GU),加上 SMT 變體,組成 vBTI 原語空間。逆向工程實驗(論文 Observation O1,文獻值)顯示:\textbf{即使在所有最新緩解措施皆啟用的前提下},AMD Zen 1--5 與 Intel Coffee Lake 仍存在 GU$\rightarrow$HU(攻擊 QEMU)與 HU$\rightarrow$GU(攻擊 SEV-SNP/TDX guest)原語;Zen 1--4 與 Coffee Lake 另有 GS$\rightarrow$HU 與 HS$\rightarrow$GU;Raptor Cove 與 Gracemont 不受 vBTI 原語影響;且\textbf{沒有任何微架構存在 HS$\leftrightarrow$GS 原語}。這種不對稱正是標題中「不完整」的精確含義:廠商的網域模型把 guest 與 host 各視為單一區塊,把 user/kernel 邊界當作需要標記的邊界,卻漏掉四網域模型中的兩條對角縫隙。
+論文的核心貢獻之一是對 x86 保護網域的系統性枚舉：host supervisor(HS)、host user(HU)、guest supervisor(GS)、guest user(GU),加上 SMT 變體，組成 vBTI 原語空間。逆向工程實驗(論文 Observation O1,文獻值)顯示：\textbf{即使在所有最新緩解措施皆啟用的前提下}，AMD Zen 1--5 與 Intel Coffee Lake 仍存在 GU$\rightarrow$HU(攻擊 QEMU)與 HU$\rightarrow$GU(攻擊 SEV-SNP/TDX guest)原語；Zen 1--4 與 Coffee Lake 另有 GS$\rightarrow$HU 與 HS$\rightarrow$GU;Raptor Cove 與 Gracemont 不受 vBTI 原語影響；且\textbf{沒有任何微架構存在 HS$\leftrightarrow$GS 原語}。這種不對稱正是標題中「不完整」的精確含義：廠商的網域模型把 guest 與 host 各視為單一區塊，把 user/kernel 邊界當作需要標記的邊界，卻漏掉四網域模型中的兩條對角縫隙。
 
 \subsection{既有緩解措施為何未覆蓋 QEMU}
 
-逐項檢視 \ref{sec:background} 節的緩解措施清單,GU$\rightarrow$HU 縫隙在每一環都未被覆蓋:
+逐項檢視 \ref{sec:background} 節的緩解措施清單，GU$\rightarrow$HU 縫隙在每一環都未被覆蓋：
 
 \begin{enumerate}
-  \item \textbf{eIBRS / AutoIBRS}:以 user/supervisor 網域標記 BTB 目標,確實擋下 guest$\rightarrow$host-supervisor 的目標注入;但 (a) 它不區分 host 與 guest(GU 與 HU 同為 user 網域、共享同一標記空間),(b) \textbf{BHB 未被隔離}——guest user 可塑造宿主機 user(QEMU)程式碼前幾個間接分支的預測(vBHI;Intel 官方承認此縫隙)\cite{vmscape26}。
-  \item \textbf{BHB 清除 / BHI\_DIS\_S}:只部署在 user$\rightarrow$kernel 的系統呼叫入口。VMEXIT$\rightarrow$QEMU 路徑\textbf{不經過 context switch},沿途無人清除 BHB。
-  \item \textbf{IBPB(既有部署)}:只發生在 context switch 與特定緩解模式(Retbleed/SRSO 的 IBPB-on-VMEXIT);預設組態下 KVM guest exit 與 QEMU 之間\textbf{沒有} IBPB。
-  \item \textbf{STIBP}:只隔離 SMT 兄弟執行緒;多數系統預設開啟,但同執行緒變體與非常開平台不受影響。
-  \item \textbf{Retpoline}:開源 VMM(含 QEMU)未以 retpoline 編譯(論文量測中枚舉,文獻值);且 retpoline 只保護被編譯進去的那份二進位。
-  \item \textbf{QEMU 的結構性問題}:所有 guest 記憶體都映射進 QEMU 位址空間——天然提供 FLUSH+\allowbreak RELOAD 的重載緩衝區;MMIO handler 提供高頻、可重複的間接分支(victim branch),且部分暫存器狀態受攻擊者控制。
+  \item \textbf{eIBRS / AutoIBRS}：以 user/supervisor 網域標記 BTB 目標，確實擋下 guest$\rightarrow$host-supervisor 的目標注入；但 (a) 它不區分 host 與 guest(GU 與 HU 同為 user 網域、共享同一標記空間),(b) \textbf{BHB 未被隔離}——guest user 可塑造宿主機 user(QEMU)程式碼前幾個間接分支的預測(vBHI;Intel 官方承認此縫隙)\cite{vmscape26}。
+  \item \textbf{BHB 清除 / BHI\_DIS\_S}：只部署在 user$\rightarrow$kernel 的系統呼叫入口。VMEXIT$\rightarrow$QEMU 路徑\textbf{不經過 context switch}，沿途無人清除 BHB。
+  \item \textbf{IBPB(既有部署)}：只發生在 context switch 與特定緩解模式(Retbleed/SRSO 的 IBPB-on-VMEXIT);預設組態下 KVM guest exit 與 QEMU 之間\textbf{沒有} IBPB。
+  \item \textbf{STIBP}：只隔離 SMT 同核心 SMT 執行緒；多數系統預設開啟，但同執行緒變體與非常開平台不受影響。
+  \item \textbf{Retpoline}：開源 VMM(含 QEMU)未以 retpoline 編譯(論文量測中枚舉，文獻值);且 retpoline 只保護被編譯進去的那份二進位。
+  \item \textbf{QEMU 的結構性問題}：所有 guest 記憶體都映射進 QEMU 位址空間——天然提供 FLUSH+\allowbreak RELOAD 的重載緩衝區；MMIO handler 提供高頻、可重複的間接分支(victim branch),且部分暫存器狀態受攻擊者控制。
 \end{enumerate}
 
 \subsection{攻擊機制(論文摘要粒度)}
 
-機制層面(本節維持論文摘要粒度,不含可操作參數),VMSCAPE 各元件的角色如下:
+機制層面(本節維持論文摘要粒度，不含可操作參數),VMSCAPE 各元件的角色如下：
 
 \begin{itemize}
-  \item \textbf{瞬態執行 gadget}:QEMU 記憶體子系統 \texttt{memory\_region\_write\_accessor}(\texttt{system/memory.c})中經由 \texttt{mr->ops->write} 的間接呼叫;攻擊者經由 HPET MMIO 寫入控制其暫存器狀態(論文 Observation O12)。
-  \item \textbf{量測通道}:guest 記憶體作為 FLUSH+RELOAD 的重載緩衝區(Observation O11)——正是 \ref{sec:background} 節所述「QEMU 映射 guest RAM」的結構性後果。
-  \item \textbf{ASLR 溶解}:BTB 靜態預測與分支碰撞掃描定位 victim branch 與重載緩衝區(論文中 58 秒內完成,文獻值)。
-  \item \textbf{拉長瞬態視窗}:guest 無法直接驅逐 victim 的預測器項目,攻擊者遂逆向工程出 Zen 4/5 非包含式 LLC 的驅逐集,把 victim 的資料驅逐出去,製造大量 miss 視窗。
-  \item \textbf{訓練/去訓練(Zen 4/5 特有)}:訓練時先用 IBPB 清空預測器,使 victim branch 只見過訓練目標;當 Zen 4/5 的 SRSO 微碼使 IBPB 無預警地同時失效直接分支項目(壓縮攻擊視窗)時,改用 Jmp2Ret 式的去訓練(暫時把訓練分支換成直接跳躍,使 BTB 遺忘其間接分支身分,再換回)——把 AMD 的 Retbleed 緩解措施(Jmp2Ret)反過來為其所用\cite{retbleed22,vmscape26}。
+  \item \textbf{瞬態執行 gadget}：QEMU 記憶體子系統 \texttt{memory\_region\_write\_accessor}(\texttt{system/memory.c})中經由 \texttt{mr->ops->write} 的間接呼叫；攻擊者經由 HPET MMIO 寫入控制其暫存器狀態(論文 Observation O12)。
+  \item \textbf{量測通道}：guest 記憶體作為 FLUSH+RELOAD 的重載緩衝區(Observation O11)——正是 \ref{sec:background} 節所述「QEMU 映射 guest RAM」的結構性後果。
+  \item \textbf{繞過 ASLR}：BTB 靜態預測與分支碰撞掃描定位 victim branch 與重載緩衝區(論文中 58 秒內完成，文獻值)。
+  \item \textbf{拉長瞬態視窗}：guest 無法直接驅逐 victim 的預測器項目，攻擊者遂逆向工程出 Zen 4/5 非包含式 LLC 的驅逐集，把 victim 的資料驅逐出去，製造大量 miss 視窗。
+  \item \textbf{訓練/去訓練(Zen 4/5 特有)}：訓練時先用 IBPB 清空預測器，使 victim branch 只見過訓練目標；當 Zen 4/5 的 SRSO 微碼使 IBPB 無預警地同時失效直接分支項目(壓縮攻擊視窗)時，改用 Jmp2Ret 式的去訓練(暫時把訓練分支換成直接跳躍，使 BTB 遺忘其間接分支身分，再換回)——把 AMD 的 Retbleed 緩解措施(Jmp2Ret)反過來為其所用\cite{retbleed22,vmscape26}。
 \end{itemize}
 
 \subsection{文獻值與在 Spectre-BTI 譜系中的位置}
 
-論文量測(Tier A,皆為文獻值):在 AMD Zen 5 伺服器上,端到端中位數 102 秒找出並外洩 QEMU 內的 4~KiB 機密(以磁碟加密金鑰示範);外洩速率\textbf{154~B/s},位元組準確率\textbf{99.85\%},整體成功率\textbf{68\%};在 Zen 4 上也驗證成功。ASLR 溶解在重載緩衝區情境達 100\%/整體 68--75\%。這些數字的意義不在絕對速率,而在\textbf{可行性}:154~B/s 已足以在分鐘級時間內外洩加密金鑰(4~KiB 金鑰 $\approx$ 27 秒),99.85\% 位元組準確率意味著無需多輪多數投票。NUMA balancing 是文獻中唯一被記錄的實務摩擦(頁面暫時標記為 not present 會阻擋推測執行),但雲端實務把 VM 記憶體釘在同一 NUMA 節點並建議停用 balancing,故不構成實質防禦。
+論文量測(Tier A,皆為文獻值):在 AMD Zen 5 伺服器上，端到端中位數 102 秒找出並外洩 QEMU 內的 4~KiB 機密(以磁碟加密金鑰示範);外洩速率\textbf{154~B/s}，位元組準確率\textbf{99.85\%}，整體成功率\textbf{68\%}；在 Zen 4 上也驗證成功。繞過 ASLR在重載緩衝區情境達 100\%/整體 68--75\%。這些數字的意義不在絕對速率，而在\textbf{可行性}：154~B/s 已足以在分鐘級時間內外洩加密金鑰(4~KiB 金鑰 $\approx$ 27 秒),99.85\% 位元組準確率意味著無需多輪多數投票。NUMA balancing 是文獻中唯一被記錄的實務摩擦(頁面暫時標記為 not present 會阻擋推測執行),但雲端實務把 VM 記憶體釘在同一 NUMA 節點並建議停用 balancing,故不構成實質防禦。
 
-表~\ref{tab:bti} 把 VMSCAPE 放進 Spectre-BTI 譜系:它不是孤立 bug,而是「分支預測器隔離模型不完整」研究線的 2026 年雲端原生頂點。
+表~\ref{tab:bti} 把 VMSCAPE 放進 Spectre-BTI 譜系：它不是孤立 bug,而是「分支預測器隔離模型不完整」研究線的 2026 年雲端原生頂點。
 
 \begin{table}[htbp]
 \centering
@@ -529,57 +525,57 @@ BPI (BPRC) & Rüegge et al., USENIX Sec 2025\cite{bpi25} & --- & user$\rightarro
 
 \subsection{為何 userspace sandboxing 與 VMSCAPE 正交}
 
-這是 RQ3 與防禦矩陣的交會點;推導鏈如下(Tier C):
+這是 RQ3 與防禦矩陣的交會點；推導鏈如下(Tier C):
 
 \begin{enumerate}
-  \item seccomp/\texttt{-sandbox} 作用在\textbf{系統呼叫介面}:決定 QEMU 行程可以對宿主機 kernel 提出什麼請求。
-  \item VMSCAPE 的外洩通道是\textbf{快取狀態}:機密從 QEMU 位址空間內某記憶體位置,經一次推測載入進入快取,再由 guest 量測。全程不涉及任何系統呼叫,行程的特權或能力也從未改變。
-  \item 機密本身就已位於 QEMU 行程的記憶體內(guest RAM 映射、裝置狀態、宿主機檔案快取——以磁碟加密金鑰示範):即使 QEMU 的每個系統呼叫都被擋下,其位址空間內容與其快取可觀測性皆不變。
-  \item 因此 sandbox 對微架構外洩的覆蓋\textbf{依定義為零}:兩個作用面(系統呼叫介面 vs.\ 快取狀態)不相交。矩陣 VMSCAPE 列的 sandbox/seccomp 格為 \xmark\ 即由此推導而來,並獲論文緩解措施評估(§9)佐證\cite{vmscape26}。
+  \item seccomp/\texttt{-sandbox} 作用在\textbf{系統呼叫介面}：決定 QEMU 行程可以對宿主機 kernel 提出什麼請求。
+  \item VMSCAPE 的外洩通道是\textbf{快取狀態}：機密從 QEMU 位址空間內某記憶體位置，經一次推測載入進入快取，再由 guest 量測。全程不涉及任何系統呼叫，行程的特權或能力也從未改變。
+  \item 機密本身就已位於 QEMU 行程的記憶體內(guest RAM 映射、裝置狀態、宿主機檔案快取——以磁碟加密金鑰示範):即使 QEMU 的每個系統呼叫都被擋下，其位址空間內容與其快取可觀測性皆不變。
+  \item 因此 sandbox 對微架構外洩的覆蓋\textbf{依定義為零}：兩個作用面(系統呼叫介面 vs.\ 快取狀態)不相交。矩陣 VMSCAPE 列的 sandbox/seccomp 格為 \xmark\ 即由此推導而來，並獲論文緩解措施評估(§9)佐證\cite{vmscape26}。
 \end{enumerate}
 
-同樣的論證也適用於記憶體破壞防禦(glibc 強化、ASLR/PIE)對 VMSCAPE 無效——論文的 ASLR 溶解(整體成功率 68--75\%,文獻值)正是針對編譯期緩解措施的實證反例。
+同樣的論證也適用於記憶體破壞防禦(glibc 強化、ASLR/PIE)對 VMSCAPE 無效——論文的 繞過 ASLR(整體成功率 68--75\%，文獻值)正是針對編譯期緩解措施的實證反例。
 
 \subsection{Kernel 緩解措施與本機 Zen 4 驗證(Tier B)}
 
-Linux kernel 的 VMSCAPE 緩解措施系列(merge \texttt{223ba8e},2025-09)\cite{kernelvmscape} 的原理是\textbf{把 IBPB 放在正確的位置}:kernel 標記「此 CPU 剛跑過 guest」,並在 VMEXIT 後\textbf{首次回到 userspace 之前}發出 IBPB(在 QEMU 得以執行前清空預測器狀態);若 VMEXIT 未經 userspace 就重入 guest,則不發 IBPB——把 IBPB 移離快速路徑以控制開銷。cmdline 提供 \texttt{vmscape=off|ibpb|auto|force},sysfs 介面為 \texttt{/sys/devices/system/cpu/vulnerabilities/vmscape}。後續最佳化在支援 BHI\_CTRL 的 CPU(Alder Lake 及之後)上以 \texttt{clear\_bhb\_long\_loop()}(BHB 清除)取代完整 IBPB\cite{kernelvmscape}。論文的實測開銷(文獻值):Zen 4 上 UnixBench 約 1\%;fio virtio 磁碟 I/O 上 51\%(逼近無條件 IBPB-on-VMEXIT 的 57\%)——I/O 密集、裝置模擬密集的工作負載付出沉重代價,而 exit 稀少的工作負載(vhost/passthrough)代價很小。
+Linux kernel 的 VMSCAPE 緩解措施系列(merge \texttt{223ba8e}，2025-09)\cite{kernelvmscape} 的原理是\textbf{把 IBPB 放在正確的位置}：kernel 標記「此 CPU 剛跑過 guest」，並在 VMEXIT 後\textbf{首次回到 userspace 之前}發出 IBPB(在 QEMU 得以執行前清空預測器狀態);若 VMEXIT 未經 userspace 就重入 guest,則不發 IBPB——把 IBPB 移離快速路徑以控制開銷。cmdline 提供 \texttt{vmscape=off|ibpb|auto|force}，sysfs 介面為 \texttt{/sys/devices/system/cpu/vulnerabilities/vmscape}。後續最佳化在支援 BHI\_CTRL 的 CPU(Alder Lake 及之後)上以 \texttt{clear\_bhb\_long\_loop()}(BHB 清除)取代完整 IBPB\cite{kernelvmscape}。論文的實測開銷(文獻值):Zen 4 上 UnixBench 約 1\%；fio virtio 磁碟 I/O 上 51\%(逼近無條件 IBPB-on-VMEXIT 的 57\%)——I/O 密集、裝置模擬密集的工作負載付出沉重代價，而 exit 稀少的工作負載(vhost/passthrough)代價很小。
 
-\textbf{本機組態驗證(Tier B,2026-12-15)}:本機宿主機為 AMD Ryzen 7 7800X3D(Zen 4,8C/16T,單一 NUMA 節點),kernel \texttt{7.3.6-zen1-2-zen}。第一手組態事實:
+\textbf{本機組態驗證(Tier B,2026-12-15)}：本機宿主機為 AMD Ryzen 7 7800X3D(Zen 4,8C/16T,單一 NUMA 節點),kernel \texttt{7.3.6-zen1-2-zen}。第一手組態事實：
 
 \begin{itemize}
   \item \texttt{/sys/devices/system/cpu/vulnerabilities/vmscape} $=$ ``Mitigation: IBPB before exit to userspace''——kernel 緩解措施在 \texttt{auto} 預設值下已啟用(\texttt{/proc/cmdline} 無 \texttt{vmscape=} 參數)。
   \item \texttt{spectre\_v2} $=$ ``Enhanced / Automatic IBRS; IBPB: conditional; STIBP: always-on; PBRSB-eIBRS: Not affected; BHI: Not affected''。
 \end{itemize}
 
-此驗證的性質必須精確界定:它證明的是\textbf{kernel 端 VMSCAPE 緩解措施(auto 模式)已部署在本機},即防禦矩陣 VMSCAPE 列最後一格的本機現值;「Zen 4 受影響」與「154~B/s」等數字仍是論文的文獻值(Tier A)。
+此驗證的性質必須精確界定：它證明的是\textbf{kernel 端 VMSCAPE 緩解措施(auto 模式)已部署在本機}，即防禦矩陣 VMSCAPE 列最後一格的本機現值；「Zen 4 受影響」與「154~B/s」等數字仍是論文的文獻值(Tier A)。
 
-\medskip\noindent\textbf{超出組態驗證:已實測的 \texttt{vmscape-ibpb} 格(Tier M,2026-12-15,第~\ref{sec:measured} 節)}。我們在本機上、於執行中(IBPB)核心之下執行了 ETH COMSEC artifact 的工作流程,分兩個階段。\textbf{Stage A——網域隔離探針}(上游 KVM-selftest vBTI 工作流程,因無法以 \texttt{vmscape=off} 重開機而調適至執行中的 zen 核心):量測機制在本 CPU 上可用——toy VM 可跨四個網域執行 guest 程式碼,快取校準與假陽性/假陰性檢查全部通過,且對照探針 HU$\rightarrow$HU 命中其機密(在 \texttt{SECRET=5} 處 localized 命中,「0100」)。但在 IBPB 之下,guest$\rightarrow$host-user 探針(GU$\rightarrow$HU)回傳\textbf{全為零}——原語被阻擋——而 guest 內部的 GU$\rightarrow$GU 探針只呈現均勻的低強度雜訊。\textbf{Stage B——端對端攻擊}($n{=}10$,每次嘗試全新的 4096 位元組機密與全新 LUKS 容器):\textbf{10/10 全部被阻擋},每次嘗試洩漏 0/4096 位元組(平均 621~s;變異來自 ASLR 掃描階段在無訊號可確認下耗盡搜尋空間)。\textbf{誠實判定}:由於差異半邊(相同探針/攻擊在 \texttt{vmscape=off} 下)需要重開機且待同意,依 \texttt{docs/poc-verification.md} 的合約,攻擊鏈判定為 \emph{inconclusive(缺差異)}——blocked 結果記錄為「與 IBPB 緩解措施一致」,而非已證明的差異。
+\medskip\noindent\textbf{超出組態驗證：已實測的 \texttt{vmscape-ibpb} 格(Tier M,2026-12-15,第~\ref{sec:measured} 節)}。我們在本機上、於執行中(IBPB)核心之下執行了 ETH COMSEC artifact 的工作流程，分兩個階段。\textbf{Stage A——網域隔離探針}(上游 KVM-selftest vBTI 工作流程，因無法以 \texttt{vmscape=off} 重開機而調適至執行中的 zen 核心):量測機制在本 CPU 上可用——toy VM 可跨四個網域執行 guest 程式碼，快取校準與假陽性/假陰性檢查全部通過，且對照探針 HU$\rightarrow$HU 命中其機密(在 \texttt{SECRET=5} 處 localized 命中，「0100」)。但在 IBPB 之下，guest$\rightarrow$host-user 探針(GU$\rightarrow$HU)回傳\textbf{全為零}——原語遭阻擋——而 guest 內部的 GU$\rightarrow$GU 探針只呈現均勻的低強度雜訊。\textbf{Stage B——端對端攻擊}($n{=}10$，每次嘗試全新的 4096 位元組機密與全新 LUKS 容器):\textbf{10/10 全部遭阻擋}，每次嘗試洩漏 0/4096 位元組(平均 621~s;變異來自 ASLR 掃描階段在無訊號可確認下耗盡搜尋空間)。\textbf{判定結果}：由於差異半邊(相同探針/攻擊在 \texttt{vmscape=off} 下)需要重開機且待同意，依 \texttt{docs/poc-verification.md} 的合約，攻擊鏈判定為 \emph{inconclusive(缺差異)}——blocked 結果記錄為「與 IBPB 緩解措施一致」，而非已證明的差異。
 
 \subsection{剩餘缺口}
 
-VMSCAPE 緩解措施是位置正確的\textbf{軟體屏障},不是網域模型的根治。論文 §9 指出完整隔離終究需要 host/guest 網域標記(建議納入未來 Zen 修訂);且 HU 網域的 vBHI 縫隙(宿主機 user space 無 BHI 類緩解措施)在該緩解措施合併後依然存在。截至調查日(2026-12-15),未發現比 VMSCAPE 更新的旗艦級 guest$\rightarrow$host Spectre-BTI 揭露;追蹤點是 comsec.ethz.ch 與 vusec.net 的後續工作,以及 2026 年微碼是否引入 host/guest 標記。
+VMSCAPE 緩解措施是位置正確的\textbf{軟體屏障}，不是網域模型的根治。論文 §9 指出完整隔離終究需要 host/guest 網域標記(建議納入未來 Zen 修訂);且 HU 網域的 vBHI 縫隙(宿主機 user space 無 BHI 類緩解措施)在該緩解措施合併後依然存在。截至調查日(2026-12-15),未發現比 VMSCAPE 更新的旗艦級 guest$\rightarrow$host Spectre-BTI 揭露；追蹤點是 comsec.ethz.ch 與 vusec.net 的後續工作，以及 2026 年微碼是否引入 host/guest 標記。
 
 
 \section{討論、限制、研究倫理與結論}\label{sec:discussion}
 
-\subsection{討論:2026 年的標準強化措施究竟能擋住什麼}
+\subsection{討論：2026 年的標準強化措施究竟能擋住什麼}
 
-以證據矩陣回答本專案的核心問題——現在有第~\ref{sec:measured} 節的實測格支持——「如果我在 2026 年開啟 QEMU 的標準強化措施,哪些類別的逃逸實際上會被防護住?」:
+以證據矩陣回答本專案的核心問題——現在有第~\ref{sec:measured} 節的實測格支持——「如果我在 2026 年開啟 QEMU 的標準強化措施，哪些類別的逃逸實際上會被防護住？」：
 
 \begin{itemize}
-  \item \textbf{逐缺陷修補(修補版 QEMU)}是唯一能\textbf{完全}擋住對應攻擊鏈的防禦——且這已是實測結論而非推斷:四條裝置鏈的 patched 格全部 10/10 阻擋(平均 16.0/8.6/32.2/25.8~s)。但其邊界呈異質性(版本門檻、回移植缺口、修補系列),且僅涵蓋已知缺陷。對微架構類與核心類則完全無效。
-  \item \textbf{攻擊面極小化(關閉 VNC、不編譯不需要的裝置)}有效且已實測:停用 VNC 後 virtio-gpu 鏈 10/10 阻擋(24.9~s)——移除外洩通道直接消滅整條攻擊鏈,代價是功能縮減(實測的 24.9~s 是 guest 放棄前的執行時間,不是攻擊變慢)。EDU 裝置「僅供測試、預設不編譯」的定位即是其官方版本。
-  \item \textbf{seccomp/\texttt{-sandbox}}:實測判定——\texttt{-sandbox on}(預設集)擋不住任何東西:在其下測試的三條裝置鏈全部 10/10 逃逸,與 baseline 無異。嚴格設定檔只在存在最終執行階段時切斷它(edu:10/10 阻擋;virtio-snd:執行階段遭 \texttt{spawn=deny} 殺死,10/10 在已破壞的堆積上 crashed),對 nvme-dif/virtio-gpu 的帶內路徑毫無作用(兩者在嚴格設定檔下皆 10/10 逃逸——不是經由 \#4671 式繞過,而是其破壞/洩漏路徑從未觸碰被過濾的系統呼叫)。由於已知繞過(\#4671、32 位元截斷)未被演練,實測的阻擋能力是上限。
-  \item \textbf{glibc 堆積強化}:唯一仍待量測的軸(glibc-pinned 格未執行);文獻判讀暫時維持——它抬高攻擊鏈成本(多一道洩漏步驟、利用目標改變),但公開的攻擊鏈在最新的 glibc 上依然成功(我們的執行使用宿主機 glibc 2.44 且攻擊鏈成功)。是門檻,不是高牆——待直接量測確認。
-  \item \textbf{核心 IBPB-on-exit} 精確涵蓋微架構類:已實測,IBPB 下全部 10 次端對端 VMSCAPE 嘗試被阻擋(洩漏 0/4096 位元組;差異待 \texttt{vmscape=off} 重開機),對其他類別則無意義;代價是 I/O 密集工作負載上可觀的開銷(文獻值 51\%)。
-  \item \textbf{負面對照組}證明:當缺陷位於宿主核心時,QEMU 層的防禦全部失效——防禦邊界由缺陷位置決定,分層組合無法互相取代。
+  \item \textbf{逐弱點修補(修補版 QEMU)}是唯一能\textbf{完全}擋住對應攻擊鏈的防禦——且這已是實測結論而非推斷：四條裝置鏈的 patched 格全部 10/10 阻擋(平均 16.0/8.6/32.2/25.8~s)。但其邊界呈異質性(版本門檻、回移植缺口、修補系列),且僅涵蓋已知弱點。對微架構類與核心類則完全無效。
+  \item \textbf{攻擊面極小化(關閉 VNC、不編譯不需要的裝置)}有效且已實測：停用 VNC 後 virtio-gpu 鏈 10/10 阻擋(24.9~s)——移除外洩通道直接消滅整條攻擊鏈，代價是功能縮減(實測的 24.9~s 是 guest 放棄前的執行時間，不是攻擊變慢)。EDU 裝置「僅供測試、預設不編譯」的定位即是其官方版本。
+  \item \textbf{seccomp/\texttt{-sandbox}}：實測判定——\texttt{-sandbox on}(預設集)擋不住任何東西：在其下測試的三條裝置鏈全部 10/10 逃逸，與 baseline 無異。嚴格設定檔只在存在最終執行階段時切斷它(edu:10/10 阻擋；virtio-snd:執行階段遭 \texttt{spawn=deny} 殺死，10/10 在已破壞的堆積上 crashed),對 nvme-dif/virtio-gpu 的帶內路徑毫無作用(兩者在嚴格設定檔下皆 10/10 逃逸——不是經由 \#4671 式繞過，而是其破壞/洩漏路徑從未觸碰被過濾的系統呼叫)。由於已知繞過(\#4671、32 位元截斷)未納入實測，實測的阻擋能力是上限。
+  \item \textbf{glibc 堆積強化}：唯一仍待量測的軸(glibc-pinned 格未執行);文獻判讀暫時維持——它抬高攻擊鏈成本(多一道洩漏步驟、利用目標改變),但公開的攻擊鏈在最新的 glibc 上依然成功(我們的執行使用宿主機 glibc 2.44 且攻擊鏈成功)。是門檻，不是高牆——待直接量測確認。
+  \item \textbf{核心 IBPB-on-exit} 精確涵蓋微架構類：已實測，IBPB 下全部 10 次端對端 VMSCAPE 嘗試遭阻擋(洩漏 0/4096 位元組；差異待 \texttt{vmscape=off} 重開機),對其他類別則無意義；代價是 I/O 密集工作負載上可觀的開銷(文獻值 51\%)。
+  \item \textbf{負面對照組}證明：當弱點位於宿主機核心時，QEMU 層的防禦全部失效——防禦邊界由弱點位置決定，分層組合無法互相取代。
 \end{itemize}
 
-對維運者的實務意涵:防禦選擇應沿著「缺陷位置 $\times$ 修補狀態 $\times$ 開銷預算」來決策,而非「越多越好」;且 2026 年 CVE 管道的窄化意味著\textbf{以 NVD 為依據的風險評估將系統性地低估逃逸風險}——追蹤 GitLab issues、oss-security 與上游修補系列是必要的補充。
+對維運者的實務意涵：防禦選擇應沿著「弱點位置 $\times$ 修補狀態 $\times$ 開銷預算」來決策，而非「越多越好」；且 2026 年 CVE 管道的窄化意味著\textbf{以 NVD 為依據的風險評估將系統性地低估逃逸風險}——追蹤 GitLab issues、oss-security 與上游修補系列是必要的補充。
 
 \subsection{現實世界的爆炸半徑(影響範圍)與 2026 年雲端隔離事件}
 
-上述矩陣(表~\ref{tab:matrix})以「防禦是否擋住」為軸線;本節補上第二個軸:一旦防禦失敗,\textbf{爆炸半徑有多大}。依據本專案的調查筆記(\texttt{docs/research/06-blast-radius-real-world-impact.md},2026-12-15)\cite{blast26},爆炸半徑由\textbf{缺陷所在層級 $\times$ 預設啟用率 $\times$ 跨租戶共享狀態清理的完整度}決定,各層級之間的差異可達數量級(表~\ref{tab:blast})。現實的基準是:截至 2026 年 12 月,QEMU/KVM 逃逸類漏洞主要仍以研究揭露/CTF/緊急修補的形式出現,尚無公開證實的大規模野外勒索或資料外洩事件;但緊急全機隊 livepatch、計畫外重開機與效能退化(如 VMSCAPE 緩解措施在 I/O 密集工作負載上 51\% 的開銷,文獻值)已是真實的營運成本——而真正的野外武器化已發生在商用 hypervisor 上(VMware ESXi MAESTRO,見下)。
+上述矩陣(表~\ref{tab:matrix})以「防禦是否擋住」為軸線；本節補上第二個軸：一旦防禦失敗，\textbf{爆炸半徑有多大}。依據本專案的調查筆記(\texttt{docs/research/06-blast-radius-real-world-impact.md}，2026-12-15)\cite{blast26}，爆炸半徑由\textbf{弱點所在層級 $\times$ 預設啟用率 $\times$ 跨租戶共享狀態清理的完整度}決定，各層級之間的差異可達數量級(表~\ref{tab:blast})。現實的基準是：截至 2026 年 12 月，QEMU/KVM 逃逸類漏洞主要仍以研究揭露/CTF/緊急修補的形式出現，尚無公開證實的大規模野外勒索或資料外洩事件；但緊急全機隊 livepatch、計畫外重開機與效能退化(如 VMSCAPE 緩解措施在 I/O 密集工作負載上 51\% 的開銷，文獻值)已是真實的營運成本——而真正的野外武器化已發生在商用 hypervisor 上(VMware ESXi MAESTRO,見下)。
 
 \begin{table}[htbp]
 \centering
@@ -588,79 +584,84 @@ VMSCAPE 緩解措施是位置正確的\textbf{軟體屏障},不是網域模型�
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{p{3.3cm}p{2.9cm}p{2.4cm}p{1.9cm}p{4.0cm}}
 \toprule
-層級 / 代表案例 & 觸發前提(是否預設開啟?) & 逃逸後權限 & 現實爆炸半徑 & 實務影響 / 營運後果 \\
+層級 / 代表案例 & 觸發前提(是否預設開啟？) & 逃逸後權限 & 現實爆炸半徑 & 實務影響 / 營運後果 \\
 \midrule
-僅測試 / 非預設裝置(EDU\cite{xchg26}、CXL QEMUtiny\cite{qemutiny26}) & 非預設(\texttt{CONFIG\_TEST\_DEVICES} 或特定 CXL 設定) & QEMU 使用者程序(受 sVirt/UID 約束) & 極小(實驗室 / 開發環境) & 幾乎不會在生產環境啟用;價值在於防禦基準與揭露「無 CVE 盲區」 \\
+僅測試 / 非預設裝置(EDU\cite{xchg26}、CXL QEMUtiny\cite{qemutiny26}) & 非預設(\texttt{CONFIG\_TEST\_DEVICES} 或特定 CXL 設定) & QEMU 使用者行程(受 sVirt/UID 約束) & 極小(實驗室 / 開發環境) & 幾乎不會在生產環境啟用；價值在於防禦基準與揭露「無 CVE 盲區」 \\
 \addlinespace
-功能特定 / 非預設配置裝置(NVMe DIF/PRACT\cite{nvmedef4173}、virtio-snd\cite{ottersec26}) & 需要特定多重 namespace $+$ DIF/PRACT,或掛載虛擬音效卡 & QEMU 使用者程序(單一 VM 的程序) & 低至中(桌面虛擬化 / 定製雲) & 雲端 IaaS 極少掛載音效卡;開啟 sVirt/SELinux 後,逃逸者被限制在單一 VM 的脈絡中,無法直接橫向移動到鄰居 VM \\
+功能特定 / 非預設組態裝置(NVMe DIF/PRACT\cite{nvmedef4173}、virtio-snd\cite{ottersec26}) & 需要特定多重 namespace $+$ DIF/PRACT,或掛載虛擬音效卡 & QEMU 使用者行程(單一 VM 的行程) & 低至中(桌面虛擬化 / 定製雲) & 雲端 IaaS 極少掛載音效卡；開啟 sVirt/SELinux 後，逃逸者被限制在單一 VM 的脈絡中，無法直接橫向移動到鄰居 VM \\
 \addlinespace
-高頻率的 headless 雲端 / 桌面裝置(virtio-gpu$+$VNC\cite{madbugs}、9pfs\cite{cve93834}) & VNC 在 Proxmox/OpenStack/libvirt headless 部署中常見開啟;macOS UTM 使用 10.0.2(未回移植) & QEMU 使用者程序(9pfs 可直接讀寫宿主檔案) & 中(自架私有雲、VPS、開發者的本機 UTM) & 10.x 回移植缺口使許多下游發行版與桌面使用者長期暴露;需手動大版本升級,或停用 VNC / 改用 virtiofsd \\
+高頻率的 headless 雲端 / 桌面裝置(virtio-gpu$+$VNC\cite{madbugs}、9pfs\cite{cve93834}) & VNC 在 Proxmox/OpenStack/libvirt headless 部署中常見開啟；macOS UTM 使用 10.0.2(未回移植) & QEMU 使用者行程(9pfs 可直接讀寫宿主機檔案) & 中(自架私有雲、VPS、開發者的本機 UTM) & 10.x 回移植缺口使許多下游發行版與桌面使用者長期暴露；需手動大版本升級，或停用 VNC / 改用 virtiofsd \\
 \addlinespace
-宿主核心子系統(Januscape\cite{januscape}、Zapscape、ITScape\cite{itscape}、Vghost\cite{vghost26}、PwnEscape\cite{nebusec26}) & KVM/x86、arm64、virtio-net/TAP 皆是核心預設路徑(Januscape/Zapscape 需巢狀虛擬化) & \textbf{宿主核心 Ring 0(root)} & \textbf{巨大(實體機上所有租戶全部淪陷 $+$ 跨雲端堆疊)} & \texttt{-sandbox}、SELinux、甚至改用 Firecracker(Rust VMM)都擋不住;DigitalOcean、Proxmox 與各大 Linux 發行版被迫緊急 livepatch(KernelCare)或重開機;單一低權限租戶即可讓整個節點崩潰(kernel panic)或竊取所有鄰居 VM 的資料 \\
+宿主機核心子系統(Januscape\cite{januscape}、Zapscape、ITScape\cite{itscape}、Vghost\cite{vghost26}、PwnEscape\cite{nebusec26}) & KVM/x86、arm64、virtio-net/TAP 皆是核心預設路徑(Januscape/Zapscape 需巢狀虛擬化) & \textbf{宿主機核心 Ring 0(root)} & \textbf{巨大(實體機上所有租戶全部淪陷 $+$ 跨雲端堆疊)} & \texttt{-sandbox}、SELinux、甚至改用 Firecracker(Rust VMM)都擋不住；DigitalOcean、Proxmox 與各大 Linux 發行版被迫緊急 livepatch(KernelCare)或重開機；單一低權限租戶即可讓整個節點崩潰(kernel panic)或竊取所有鄰居 VM 的資料 \\
 \addlinespace
-CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf{預設配置即受影響}(AMD Zen 1--5、部分 Intel;無需特殊權限或特殊裝置) & 讀取宿主 QEMU 程序記憶體(154 B/s,含磁碟加密金鑰);不直接取得宿主 shell & 大(受影響 CPU 上的所有多租戶節點;機密性破口) & 無硬體 microcode 修復;全繫於 Linux 核心 IBPB-on-exit;實際開銷:一般運算約 1\%,但 Zen 4 上 virtio 磁碟 I/O 密集工作負載為 \textbf{51\%}(文獻值),迫使雲端供應商在安全性與 I/O 吞吐之間取捨 \\
+CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf{預設組態即受影響}(AMD Zen 1--5、部分 Intel;無需特殊權限或特殊裝置) & 讀取宿主機 QEMU 行程記憶體(154 B/s,含磁碟加密金鑰);不直接取得宿主機 shell & 大(受影響 CPU 上的所有多租戶節點；機密性破口) & 無硬體 microcode 修復；全繫於 Linux 核心 IBPB-on-exit;實際開銷：一般運算約 1\%，但 Zen 4 上 virtio 磁碟 I/O 密集工作負載為 \textbf{51\%}(文獻值),迫使雲端供應商在安全性與 I/O 吞吐之間取捨 \\
 \addlinespace
-商用 hypervisor(對照:已在野外武器化)(VMware ESXi MAESTRO、Pwn2Own Berlin 2026) & 企業資料中心的預設部署 & 直接掙脫 VMX sandbox 抵達 ESXi hypervisor 核心(跨租戶) & \textbf{巨大(已造成真實企業損失)} & MAESTRO(CVE-2025-22224/22225/22226,VMCI$+$HGFS 鏈式逃逸)已列入 \textbf{CISA KEV}\cite{cisakev,blast26},確認遭間諜與勒索組織在野外利用;單點突破即可加密一台 ESXi 主機上的所有 VM \\
+商用 hypervisor(對照：已在野外武器化)(VMware ESXi MAESTRO、Pwn2Own Berlin 2026) & 企業資料中心的預設部署 & 直接掙脫 VMX sandbox 抵達 ESXi hypervisor 核心(跨租戶) & \textbf{巨大(已造成真實企業損失)} & MAESTRO(CVE-2025-22224/22225/22226,VMCI$+$HGFS 鏈式逃逸)已列入 \textbf{CISA KEV}\cite{cisakev,blast26}，確認遭間諜與勒索組織在野外利用；單點突破即可加密一台 ESXi 主機上的所有 VM \\
 \bottomrule
 \end{tabular}}
-\caption{分層爆炸半徑比較(層級由低到高;事實來源為本專案調查筆記\cite{blast26},含 Zapscape CVE-2026-64561、Skyfall/StackWarp CVE-2025-29943、Pwn2Own Berlin 2026 CVE-2026-47876)。爆炸半徑 $=$ 缺陷層級 $\times$ 預設啟用率 $\times$ 共享狀態清理完整度——與表~\ref{tab:matrix}「防禦邊界 $=$ 缺陷位置」互為鏡像。}
+\caption{分層爆炸半徑比較(層級由低到高；事實來源為本專案調查筆記\cite{blast26}，含 Zapscape CVE-2026-64561、Skyfall/StackWarp CVE-2025-29943、Pwn2Own Berlin 2026 CVE-2026-47876)。爆炸半徑 $=$ 弱點層級 $\times$ 預設啟用率 $\times$ 共享狀態清理完整度——與表~\ref{tab:matrix}「防禦邊界 $=$ 弱點位置」互為鏡像。}
 \label{tab:blast}
 \end{table}
 
-表~\ref{tab:blast} 與第~\ref{sec:matrix} 節的矩陣是同一結論的兩面:當缺陷位於非預設裝置或功能特定路徑時,爆炸半徑可藉由移除裝置與 sVirt/SELinux 壓縮到單一受限程序;一旦缺陷落入宿主核心子系統或 CPU 微架構共享狀態,爆炸半徑立即擴大為「整個實體節點的所有租戶」,且任何 QEMU 層防禦——包括改用 Rust VMM——都無法阻擋。
+表~\ref{tab:blast} 與第~\ref{sec:matrix} 節的矩陣是同一結論的兩面：當弱點位於非預設裝置或功能特定路徑時，爆炸半徑可藉由移除裝置與 sVirt/SELinux 壓縮到單一受限行程；一旦弱點落入宿主機核心子系統或 CPU 微架構共享狀態，爆炸半徑立即擴大為「整個實體節點的所有租戶」，且任何 QEMU 層防禦——包括改用 Rust VMM——都無法阻擋。
 
-2026 年下半年,數起主流雲端供應商的隔離/控制面事件提供了實證補充\cite{blast26}:
+2026 年下半年，數起主流雲端供應商的隔離/控制面事件提供了實證補充\cite{blast26}：
 
 \begin{enumerate}
-  \item \textbf{DigitalOcean(CVE-2026-99312,2026-11)}:研究人員 Oren Yomtov(Terra Security)透過 DigitalOcean 的 VDP 在真實 Droplet 上示範:當 AMD 宿主預設開啟 \texttt{kvm\_amd nested=1} 時,巢狀分頁表 UAF 可讓 guest root 讀取約 \textbf{127 GB} 的宿主實體記憶體,並直接寫入宿主核心記憶體\cite{cve99312,blast26},實質穿透了商用公有雲的多租戶隔離,迫使上游於 11 月中旬緊急修補。
-  \item \textbf{Cloudflare Containers \& Sandboxes(2026-09)}:從共享儲存池回收 64 KiB 區塊時僅覆寫了 4 KiB;同一實體節點上的後續租戶可讀取前一租戶 \textbf{60 KiB} 的殘留(SQLite 資料庫、\texttt{.env} 檔、Chromium 設定檔與憑證)\cite{blast26}。架構教訓:跨租戶隔離不只繫於 hypervisor——CPU 分支預測器共享狀態(VMSCAPE)、核心記憶體(CVE-2026-99312)、儲存池(本事件)任何一處的「狀態清理不完整」都會直接造成跨租戶資料洩漏。
-  \item \textbf{HCP Terraform(HCSEC-2026-64,2026-12-05--12)}:HashiCorp 的兩個 GitHub bot 帳號遭入侵,向 $\ge$12 個儲存庫(Vault、Consul、Packer、Terraform providers)推送惡意分支以竊取 CI/CD 祕密;12-09 攻擊者進一步入侵 \textbf{HCP Terraform} 雲端平台(客戶狀態檔、provider 憑證、組織 token),HashiCorp 隨後將 HCP Terraform 與 HCP Waypoint 完全下線\cite{blast26}。這是一起\textbf{控制面 / IaC 供應鏈}失敗事件,與本專案關注的\textbf{資料面 / hypervisor 隔離}失敗互為孿生:即使控制面固若金湯,單一租戶仍可從資料面經 CVE-2026-99312/VMSCAPE 穿透同一節點,反之亦然。
-  \item \textbf{Zeabur(2026-08-27 與 2026-10-14--15 的連環入侵 $\rightarrow$ 2026-12-31 永久停業)}:攻擊者從共享叢集上單一使用者的容器切入(NextChat MCP 授權缺陷),取得一個存有未過期平台 API 金鑰的路由快取與 AWS root 金鑰;第二次入侵(遺留未輪替的明文內部管理憑證)影響超過 \textbf{321,000} 個帳號與約 \textbf{320 萬}筆環境變數紀錄,並取得多台 GCP 專屬宿主機的 root 與客戶磁碟副本;平台最終宣布於 2026-12-31 永久停業\cite{blast26}——當共享多租戶容器叢集缺乏嚴格的硬體虛擬化隔離與最小權限邊界時,單一租戶的淪陷可以升級為摧毀整家公司的商業災難。
-  \item \textbf{Railway(2026-10-20--21,事後報告 11-10)}:多租戶建置基礎設施發生\textbf{部分檔案系統隔離逃逸};攻擊者讀取底層宿主 VM 的內部容器映像庫憑證,經內部 Temporal 服務的重疊權限與設定不當的 OIDC 綁定橫向移動,並專門竊取 AI API 金鑰(用於模型蒸餾):多達 \textbf{1.85\%($\approx$100,000)的工作區}環境變數面臨解密風險,\textbf{1,852} 位使用者的 GitHub OAuth/BYOK 憑證外洩,下游詐騙消費約達 \textbf{\$740,000} 的 AI token 費用;Railway 暫停所有平台建置並強制全面輪替祕密\cite{blast26}。直接證明:不需要完整的 Ring 0——一次「部分隔離逃逸」(如 9pfs / virtio-gpu$+$VNC / VMSCAPE 這類資訊洩漏或檔案讀寫原語)疊加內部憑證重疊,就足以造成數十萬美元的直接損失。
-  \item \textbf{Xen XSA-523(CVE-2026-102703/102704,2026-11)}:\texttt{grant copy} 檢查誤用使惡意 guest 可讀寫同一機器上鄰居 VM 的記憶體,甚至接管 Dom0,影響 Xen 4.6+ 全版本(波及 Qubes OS、XCP-ng 等安全性導向平台)\cite{xenxsa523,blast26}。該缺陷由 AI 輔助審計(Claude)發現;與 Calif 的 MAD Bugs(virtio-gpu)、ThreatBook 的 XGPT(NVMe DIF)、騰訊的 Corvus AI(Vghost,一個存在 9 年的缺陷)並列,顯示\textbf{2026 年 AI 輔助發現已全面滲透 QEMU、KVM/vhost、XEN 三大主流開源虛擬化堆疊}。
+  \item \textbf{DigitalOcean(CVE-2026-99312,2026-11)}：研究人員 Oren Yomtov(Terra Security)透過 DigitalOcean 的 VDP 在真實 Droplet 上示範：當 AMD 宿主機預設開啟 \texttt{kvm\_amd nested=1} 時，巢狀分頁表 UAF 可讓 guest root 讀取約 \textbf{127 GB} 的宿主機實體記憶體，並直接寫入宿主機核心記憶體\cite{cve99312,blast26}，實質穿透了商用公有雲的多租戶隔離，迫使上游於 11 月中旬緊急修補。
+  \item \textbf{Cloudflare Containers \& Sandboxes(2026-09)}：從共享儲存池回收 64 KiB 區塊時僅覆寫了 4 KiB;同一實體節點上的後續租戶可讀取前一租戶 \textbf{60 KiB} 的殘留(SQLite 資料庫、\texttt{.env} 檔、Chromium 設定檔與憑證)\cite{blast26}。架構教訓：跨租戶隔離不只繫於 hypervisor——CPU 分支預測器共享狀態(VMSCAPE)、核心記憶體(CVE-2026-99312)、儲存池(本事件)任何一處的「狀態清理不完整」都會直接造成跨租戶資料洩漏。
+  \item \textbf{HCP Terraform(HCSEC-2026-64,2026-12-05--12)}：HashiCorp 的兩個 GitHub bot 帳號遭入侵，向 $\ge$12 個儲存庫(Vault、Consul、Packer、Terraform providers)推送惡意分支以竊取 CI/CD 祕密；12-09 攻擊者進一步入侵 \textbf{HCP Terraform} 雲端平台(客戶狀態檔、provider 憑證、組織 token),HashiCorp 隨後將 HCP Terraform 與 HCP Waypoint 完全下線\cite{blast26}。這是一起\textbf{控制面 / IaC 供應鏈}失敗事件，與本專案關注的\textbf{資料面 / hypervisor 隔離}失敗互為孿生：即使控制面固若金湯，單一租戶仍可從資料面經 CVE-2026-99312/VMSCAPE 穿透同一節點，反之亦然。
+  \item \textbf{Zeabur(2026-08-27 與 2026-10-14--15 的連環入侵 $\rightarrow$ 2026-12-31 永久停業)}：攻擊者從共享叢集上單一使用者的容器切入(NextChat MCP 授權弱點),取得一個存有未過期平台 API 金鑰的路由快取與 AWS root 金鑰；第二次入侵(遺留未輪替的明文內部管理憑證)影響超過 \textbf{321,000} 個帳號與約 \textbf{320 萬}筆環境變數紀錄，並取得多台 GCP 專屬宿主機的 root 與客戶磁碟副本；平台最終宣布於 2026-12-31 永久停業\cite{blast26}——當共享多租戶容器叢集缺乏嚴格的硬體虛擬化隔離與最小權限邊界時，單一租戶的淪陷可以升級為摧毀整家公司的商業災難。
+  \item \textbf{Railway(2026-10-20--21,事後報告 11-10)}：多租戶建置基礎設施發生\textbf{部分檔案系統隔離逃逸}；攻擊者讀取底層宿主機 VM 的內部容器映像庫憑證，經內部 Temporal 服務的重疊權限與設定不當的 OIDC 綁定橫向移動，並專門竊取 AI API 金鑰(用於模型蒸餾):多達 \textbf{1.85\%($\approx$100,000)的工作區}環境變數面臨解密風險，\textbf{1,852} 位使用者的 GitHub OAuth/BYOK 憑證外洩，下游詐騙消費約達 \textbf{\$740,000} 的 AI token 費用；Railway 暫停所有平台建置並強制全面輪替祕密\cite{blast26}。直接證明：不需要完整的 Ring 0——一次「部分隔離逃逸」(如 9pfs / virtio-gpu$+$VNC / VMSCAPE 這類資訊洩漏或檔案讀寫原語)疊加內部憑證重疊，就足以造成數十萬美元的直接損失。
+  \item \textbf{Xen XSA-523(CVE-2026-102703/102704,2026-11)}：\texttt{grant copy} 檢查誤用使惡意 guest 可讀寫同一機器上鄰居 VM 的記憶體，甚至接管 Dom0,影響 Xen 4.6+ 全版本(波及 Qubes OS、XCP-ng 等安全性導向平台)\cite{xenxsa523,blast26}。該弱點由 AI 輔助審計(Claude)發現；與 Calif 的 MAD Bugs(virtio-gpu)、ThreatBook 的 XGPT(NVMe DIF)、騰訊的 Corvus AI(Vghost,一個存在 9 年的弱點)並列，顯示\textbf{2026 年 AI 輔助發現已全面滲透 QEMU、KVM/vhost、XEN 三大主流開源虛擬化堆疊}。
 \end{enumerate}
 
-\textbf{2026 年對 Rust VMM / sandbox 的現實檢驗}。為避免高估「改用 Rust VMM 就安全」,同一份調查也記錄了架構防禦陣營自身的淪陷案例\cite{blast26}:
+\textbf{2026 年對 Rust VMM / sandbox 的現實檢驗}。為避免高估「改用 Rust VMM 就安全」，同一份調查也記錄了架構防禦陣營自身的淪陷案例\cite{blast26}：
 
 \begin{itemize}
-  \item \textbf{Firecracker}:CVE-2026-122192 $+$ seccomp 繞過(2026-11,snapshot 還原 microVM 逃逸,於 1.16.2/1.17.0 修復)、CVE-2026-5747(2026-04,\texttt{virtio-pci} 越界寫入,CVSS 8.7)、CVE-2026-1386(jailer 符號連結)。
-  \item \textbf{Cloud Hypervisor}:CVE-2026-45782(2026-06,\texttt{virtio-block} $+$ io\_uring/aio UAF,於 51.2/52.0 修復)、CVE-2026-27211(2026-04,在 raw 磁碟上偽造 QCOW2 標頭以洩漏任意宿主檔案,CVSS 10.0)。
-  \item \textbf{gVisor}:2026-12 揭露預設配置下由四個缺陷組成的攻擊鏈(3 個 \texttt{systrap} $+$ 1 個 \texttt{DirectFS})可達宿主 root(於 release-20261130.0 修復)。
-  \item \textbf{Kata Containers}:以硬體虛擬化隔離為賣點的 Kata,於 2026 年揭露三個 microVM 隔離漏洞(CVE-2026-24834、CVE-2026-47243、CVE-2026-50540)。
-  \item \textbf{PwnEscape(CVE-2026-99999)}:Linux 核心 virtio-net/TAP 路徑上的 \texttt{CHECKSUM\_PARTIAL} 驗證缺陷——單一漏洞同時逃逸 KVM/QEMU/Firecracker\cite{nebusec26}——Rust VMM 的 virtio 資料面依然行駛在宿主核心的 virtio-net/TAP 路徑上。
+  \item \textbf{Firecracker}：CVE-2026-122192 $+$ seccomp 繞過(2026-11,snapshot 還原 microVM 逃逸，於 1.16.2/1.17.0 修復)、CVE-2026-5747(2026-04,\texttt{virtio-pci} 越界寫入，CVSS 8.7)、CVE-2026-1386(jailer 符號連結)。
+  \item \textbf{Cloud Hypervisor}：CVE-2026-45782(2026-06,\texttt{virtio-block} $+$ io\_uring/aio UAF,於 51.2/52.0 修復)、CVE-2026-27211(2026-04,在 raw 磁碟上偽造 QCOW2 標頭以洩漏任意宿主機檔案，CVSS 10.0)。
+  \item \textbf{gVisor}：2026-12 揭露預設組態下由四個弱點組成的攻擊鏈(3 個 \texttt{systrap} $+$ 1 個 \texttt{DirectFS})可達宿主機 root(於 release-20261130.0 修復)。
+  \item \textbf{Kata Containers}：以硬體虛擬化隔離為賣點的 Kata,於 2026 年揭露三個 microVM 隔離漏洞(CVE-2026-24834、CVE-2026-47243、CVE-2026-50540)。
+  \item \textbf{PwnEscape(CVE-2026-99999)}：Linux 核心 virtio-net/TAP 路徑上的 \texttt{CHECKSUM\_PARTIAL} 驗證弱點——單一漏洞同時逃逸 KVM/QEMU/Firecracker\cite{nebusec26}——Rust VMM 的 virtio 資料面依然行駛在宿主機核心的 virtio-net/TAP 路徑上。
 \end{itemize}
 
-這些案例與第~\ref{sec:matrix} 節的「防禦邊界 $=$ 缺陷位置」一致:記憶體安全語言與極小化 VMM 縮小的是 \textbf{VMM 程序內部}的攻擊面;當缺陷落入宿主核心子系統或 CPU 微架構共享狀態時,爆炸半徑與傳統 C VMM 毫無二致。
+這些案例與第~\ref{sec:matrix} 節的「防禦邊界 $=$ 弱點位置」一致：記憶體安全語言與極小化 VMM 縮小的是 \textbf{VMM 行程內部}的攻擊面；當弱點落入宿主機核心子系統或 CPU 微架構共享狀態時，爆炸半徑與傳統 C VMM 毫無二致。
 
-\textbf{與高頻率初始存取缺陷的對照:Initial Access $+$ Vertical Escape 擊殺鏈}。作為對照,看 2026-11 的 SSHole(CVE-2026-123158):OpenSSH 搭配 musl 的 \texttt{crypt()} 錯誤回傳 \texttt{*},使非 PAM 系統(如 Alpine Linux)可被未認證登入,揭露後約 \textbf{40 小時} GreyNoise 即觀察到大规模的野外利用(竊取雲端中繼資料、植入 TAC Agent / 加密貨幣挖礦程式)\cite{ssh26,blast26}。Mandiant 與 Red Hat 的 2026 年度校正:約 \textbf{83\%} 的雲端初始入侵源自身分與非人類憑證(API 金鑰 / OAuth / 服務帳號),78--82\% 涉及配置漂移\cite{blast26}。因此這兩類缺陷並非互斥,而是\textbf{同一條鏈的上下游}:SSHole 類初始存取缺陷讓攻擊者在數十小時內取得大量雲端租戶的 guest(橫向擴張),而 hypervisor 隔離是防止單一淪陷 guest \textbf{垂直}觸及節點上其他租戶與實體宿主機的最後一道防線。商用 hypervisor 的對照是 MAESTRO:已列入 CISA KEV,確認存在於企業間諜與勒索行動中\cite{cisakev,blast26}——證明 guest-to-host escape(虛擬機器逃逸到宿主機)攻擊鏈已從學術研究進入現役武器庫;疊加迫使 Proxmox/ESXi 停機並摧毀備份的勒索變種(Pay2Key),單點突破即可造成毀滅性的停機。
+\textbf{與高頻率初始存取弱點的對照：Initial Access $+$ Vertical Escape 擊殺鏈}。作為對照，看 2026-11 的 SSHole(CVE-2026-123158):OpenSSH 搭配 musl 的 \texttt{crypt()} 錯誤回傳 \texttt{*}，使非 PAM 系統(如 Alpine Linux)可被未認證登入，揭露後約 \textbf{40 小時} GreyNoise 即觀察到大規模的野外利用(竊取雲端中繼資料、植入 TAC Agent / 加密貨幣挖礦程式)\cite{ssh26,blast26}。Mandiant 與 Red Hat 的 2026 年度校正：約 \textbf{83\%} 的雲端初始入侵源自身分與非人類憑證(API 金鑰 / OAuth / 服務帳號),78--82\% 涉及組態漂移\cite{blast26}。因此這兩類弱點並非互斥，而是\textbf{同一條鏈的上下游}：SSHole 類初始存取弱點讓攻擊者在數十小時內取得大量雲端租戶的 guest(橫向擴張),而 hypervisor 隔離是防止單一淪陷 guest \textbf{垂直}觸及節點上其他租戶與實體宿主機的最後一道防線。商用 hypervisor 的對照是 MAESTRO:已列入 CISA KEV,確認存在於企業間諜與勒索行動中\cite{cisakev,blast26}——證明 guest-to-host escape攻擊鏈已從學術研究進入現役武器庫；疊加迫使 Proxmox/ESXi 停機並摧毀備份的勒索變種(Pay2Key),單點突破即可造成毀滅性的停機。
 
-總結本節:\textbf{QEMU 使用者空間逃逸的爆炸半徑可藉 sVirt、裝置極小化與程序外後端壓縮到單一受限程序;但一旦缺陷落入宿主核心(Januscape/PwnEscape)或 CPU 微架構(VMSCAPE),爆炸半徑立即擴大為實體節點上的所有租戶,Rust VMM 亦不能倖免}——而 ESXi MAESTRO 的野外攻擊行動證明攻擊者確實能在實戰中部署這類多階段逃逸鏈。
+總結本節：\textbf{QEMU userspace逃逸的爆炸半徑可藉 sVirt、裝置極小化與行程外後端壓縮到單一受限行程；但一旦弱點落入宿主機核心(Januscape/PwnEscape)或 CPU 微架構(VMSCAPE),爆炸半徑立即擴大為實體節點上的所有租戶，Rust VMM 亦不能倖免}——而 ESXi MAESTRO 的野外攻擊行動證明攻擊者確實能在實戰中部署這類多階段逃逸鏈。
 
+\subsection{研究倫理}
+
+所有分析標的皆為已公開揭露且已修補的弱點,具有公開 writeup 或論文;本專案未使用、揭露或出售任何 zero-day。所有實驗僅在我們自己的測試主機、自行建置的一次性 guest 映像上執行,網路僅限 loopback;未接觸或影響任何第三方系統、供應商或使用者。virtio-snd 與 edu-device 實驗的 oracle 是良性標記(\texttt{touch} marker)而非攻擊載荷。以論文摘要粒度描述的攻擊技術(第~\ref{sec:vmscape} 節)省略了可操作的參數。
 \subsection{限制}
 
 \begin{enumerate}
-  \item \textbf{實驗計畫部分執行}:35 格矩陣中的 18 格已於 2026-12-15 實測(319 筆可溯源執行紀錄,表~\ref{tab:measured});glibc-pinned 欄、\texttt{vmscape=off}/\texttt{force} 差異格(需重開機本機)與 Q4 的 namespace/cgroup 軸仍未量測,\#4671/32 位元的 seccomp 繞過未被演練(嚴格設定檔的實測阻擋能力為上限)。未量測的格為文獻 / 宿主配置層級的證據(Tier A/B/C)。
-  \item \textbf{單一硬體平台}:微架構驗證僅涵蓋本地的 Zen 4(7800X3D);Zen 5、Intel 各世代與 SEV-SNP/TDX 情境未驗證。
-  \item \textbf{環境缺口}:現有釘版建置缺少 in-tree 的 \texttt{virtio-snd} 裝置(第~\ref{sec:build} 節);該攻擊鏈需要一個與 writeup(技術報告)commit 譜系對齊的額外建置。
-  \item \textbf{文獻依賴}:矩陣儲存格的強度受限於原始 writeup 的驗證環境(如 ThreatBook 攻擊鏈於 v11.1.0-rc3、TCG);部分數值(VMSCAPE 的 154~B/s 等)是在論文的特定基準(Ubuntu 25.10 / kernel 6.8.0-85 / QEMU 10.0.2)上取得,未必能外推到所有部署。
-  \item \textbf{資料來源完整度}:CVE 目錄已與 NVD/GitLab/oss-security/writeup 交叉核對;2026 年 CVE 管道窄化之後,可能仍有未編目的無 CVE 揭露。
+  \item \textbf{實驗計畫部分執行}：35 格矩陣中的 18 格已於 2026-12-15 實測(319 筆可溯源執行紀錄，表~\ref{tab:measured});glibc-pinned 欄、\texttt{vmscape=off}/\texttt{force} 差異格(需重開機本機)與 Q4 的 namespace/cgroup 軸仍未量測，\#4671/32 位元的 seccomp 繞過未納入實測(嚴格設定檔的實測阻擋能力為上限)。未量測的格為文獻 / 宿主機組態層級的證據(Tier A/B/C)。
+  \item \textbf{單一硬體平台}：微架構驗證僅涵蓋本地的 Zen 4(7800X3D);Zen 5、Intel 各世代與 SEV-SNP/TDX 情境未驗證。
+  \item \textbf{環境缺口}：現有釘版建置缺少 in-tree 的 \texttt{virtio-snd} 裝置(第~\ref{sec:build} 節);該攻擊鏈需要一個與 writeupcommit 譜系對齊的額外建置。
+  \item \textbf{文獻依賴}：矩陣儲存格的強度受限於原始 writeup 的驗證環境(如 ThreatBook 攻擊鏈於 v11.1.0-rc3、TCG);部分數值(VMSCAPE 的 154~B/s 等)是在論文的特定基準(Ubuntu 25.10 / kernel 6.8.0-85 / QEMU 10.0.2)上取得，未必能外推到所有部署。
+  \item \textbf{資料來源完整度}：CVE 目錄已與 NVD/GitLab/oss-security/writeup 交叉核對；2026 年 CVE 管道窄化之後，可能仍有未編目的無 CVE 揭露。
 \end{enumerate}
 
 \subsection{未來工作}
 
-(1)完成重現計畫:glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格(後者需重開機本機;2026-12-15 已實測 35 格中的 18 格,第~\ref{sec:measured} 節);(2)在本地 Zen 4 上測量 \texttt{vmscape=off/auto} 對比下的開銷曲線(僅效能基準測試,不做洩漏測量);(3)將矩陣延伸到被排除在安全性邊界之外的「被忽略攻擊面」,如 CXL,以及 VDUSE/vhost-user(學術文獻仍為空白,需借助灰色文獻);(4)追蹤宿主/guest 網域標記與 vBHI 之宿主端緩解措施的硬體進展。
+(1)完成重現計畫：glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格(後者需重開機本機；2026-12-15 已實測 35 格中的 18 格，第~\ref{sec:measured} 節);(2)在本地 Zen 4 上測量 \texttt{vmscape=off/auto} 對比下的開銷曲線(僅效能基準測試，不做洩漏測量);(3)將矩陣延伸到被排除在安全性邊界之外的「被忽略攻擊面」，如 CXL,以及 VDUSE/vhost-user(學術文獻仍為空白，需借助灰色文獻);(4)追蹤宿主機/guest 網域標記與 vBHI 之宿主機端緩解措施的硬體進展。
 
 \subsection{結論}
 
-以四級證據紀律(文獻值 / 宿主配置驗證 / 防禦邊界推導 / 實測重現),本報告建立了一個兼含文獻證據與實測的攻擊 $\times$ 防禦矩陣:5 條公開揭露的 2026 年逃逸攻擊鏈 $+$ 2 個核心側負面對照組 $\times$ 6 類已部署防禦,其中 35 格中的 18 格已於 2026-12-15 實測(319 筆可溯源執行紀錄)。四項核心結論:第一,\textbf{防禦邊界由缺陷位置決定}——且這已是實測結論:\texttt{-sandbox on} 擋不住任何東西(所有受測裝置鏈皆 10/10 逃逸),嚴格 seccomp 設定檔只切斷執行階段(對帶內的 nvme/vgpu 路徑無作用),根因修補在四條裝置鏈上全部 10/10 阻擋,表面消除(VNC off)10/10 阻擋,核心 IBPB-on-exit 涵蓋微架構類(10/10 嘗試被阻擋);駐留核心的缺陷(Januscape/ITScape)使所有 QEMU 層防禦失效。第二,\textbf{修補邊界呈異質性}——單一 commit、修補系列、版本門檻(10.x 回移植缺口;經實測更正:virtio-gpu 修補已於 v10.2.3 進入 \texttt{stable-10.2})與「與 QEMU 無關」(VMSCAPE)並存,且 2026 年 CVE 管道窄化使 NVD 作為風險評估資料來源不再足夠。第三,\textbf{VMSCAPE 跨越邊界的根本原因是不完整的網域模型}——GU$\rightarrow$HU 的缺口不被任何現有緩解措施涵蓋,使用者空間 sandbox 與之正交;本地 Zen 4 宿主上的核心緩解措施(離開至使用者空間前執行 IBPB)已由配置層級驗證確認部署,且其下的全部 10 次端對端嘗試皆被阻擋(差異待 \texttt{vmscape=off} 重開機)。第四,\textbf{爆炸半徑與防禦邊界同源}——2026 年的雲端供應商事件(DigitalOcean CVE-2026-99312、Cloudflare 儲存池殘留、Zeabur 停業、Railway 詐騙消費)與 ESXi MAESTRO 的證據顯示:缺陷層級 $\times$ 預設啟用率決定現實影響——QEMU 使用者空間逃逸可被壓縮到單一受限程序,而宿主核心 / 微架構缺陷會把整節點的租戶隔離降為零,Rust VMM / sandbox 作為防禦亦同樣無效(第~\ref{sec:discussion} 節)。2026-12-15 執行的重現已將此矩陣從文獻證據版推進到實測證據版;glibc 欄與 VMSCAPE 差異格仍待量測。
 
+本報告實測了 QEMU/KVM 各防禦層實際擋住什麼。結論一致:防禦只有在與弱點同一層時才有效。seccomp sandbox 過濾的是 syscall,因此能切斷 edu-device 與 virtio-snd 的最終 exec 階段,卻完全看不到 nvme-dif 的帶內腐壞或 VMSCAPE 的推測式載入。根因修補在四條裝置攻擊鏈上全部 10/10 阻擋;關閉 VNC 攻擊面同樣 10/10 阻擋,因為它移除的是通道而非 bug。唯一實測的微架構防禦——kernel IBPB-on-exit——擋下了全部十次 VMSCAPE 嘗試。
+
+對防禦者的優先順序由此直接可得:先修補,再移除未使用的攻擊面,並把 sandbox 視為縮小範圍而非預防手段。2026 年的修補生態也顯示,僅追蹤 NVD 已經不夠——今年數個最重要的 QEMU 修補都沒有 CVE 編號。懸而未決的架構問題是 VMSCAPE 利用的 host/guest 分支預測器網域缺口;補上它需要硬體層的網域標記,而非更多 userspace 強化。glibc 欄與 \texttt{vmscape=off} 對照格仍未量測。
 \section*{誌謝}
-我們感謝國立臺灣師範大學資訊工程學系(NTNU CSIE)授課教師紀博文教授的指導。本專案的實驗基礎設施由兩個 \texttt{uv} 專案構成:\texttt{harness/} 自動化 guest 開機、PoC 執行與結果紀錄的多重複測量,\texttt{analysis/} 則彙整與分析結果資料,使重現流程可重跑、結果可溯源。我們也感謝本專案調查筆記(見 \texttt{docs/research/})的共同貢獻者。
+我們感謝國立臺灣師範大學資訊工程學系(NTNU CSIE)授課教師紀博文教授的指導。本專案的實驗基礎設施由兩個 \texttt{uv} 專案構成：\texttt{harness/} 自動化 guest 開機、PoC 執行與結果紀錄的多重複測量，\texttt{analysis/} 則彙整與分析結果資料，使重現流程可重跑、結果可溯源。我們也感謝本專案調查筆記(見 \texttt{docs/research/})的共同貢獻者。
 
 \begin{thebibliography}{99}
 \footnotesize
 
-\bibitem{vmscape26} J.-C. Graf, S. Rüegge, A. Hajiabadi, K. Razavi. ``VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments.'' \textit{IEEE S\&P 2026}, pp.~1710--1727. CVE-2025-40300. \url{https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf}; project page \url{https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/}; artifact \url{https://github.com/comsec-group/vmscape}
+\bibitem{vmscape26} J.-C. Graf, S. Rüegge, A. Hajiabadi, K. Razavi. ``VMSCAPE: Exposing and Exploiting Incomplete Branch Predictor Isolation in Cloud Environments.'' \textit{IEEE S\&P 2026}， pp.~1710--1727. CVE-2025-40300. \url{https://comsec-files.ethz.ch/papers/vmscape_sp26.pdf}； project page \url{https://comsec.ethz.ch/research/microarch/vmscape-exposing-and-exploiting-incomplete-branch-predictor-isolation-in-cloud-environments/}； artifact \url{https://github.com/comsec-group/vmscape}
 
 \bibitem{ottersec26} OtterSec (H. Mišetić). ``From virtio-snd 0-day to hypervisor escape.'' 2026-03-17. \url{https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/}
 
@@ -668,21 +669,21 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{nvmedef4173} F. Xue, XGPT (ThreatBook). ``QEMU NVMe Copy DIF/PRACT Heap OOB Write --- Guest-to-Host Escape.'' QEMU GitLab issue \#4173, 2026-08-11. \url{https://gitlab.com/qemu-project/qemu/-/work_items/4173}
 
-\bibitem{madbugs} Calif. ``QEMU and UTM Escape (MAD Bugs).'' 2026-04-28; ZDI-CAN-27578; CVE-2026-3886. \url{https://calif.io/research/qemu}; full writeup \url{https://github.com/califio/publications/blob/main/MADBugs/qemu/WRITEUP.md}
+\bibitem{madbugs} Calif. ``QEMU and UTM Escape (MAD Bugs).'' 2026-04-28; ZDI-CAN-27578; CVE-2026-3886. \url{https://calif.io/research/qemu}； full writeup \url{https://github.com/califio/publications/blob/main/MADBugs/qemu/WRITEUP.md}
 
 \bibitem{edufix} QEMU upstream. ``hw/misc/edu: restrict dma access to dma buffer.'' commit \texttt{abb425192675} (cherry-pick \texttt{42f599172ae0}), 2025-11; GitLab issue \#3852. \url{https://github.com/qemu/qemu/commit/abb42519267532de959534d0d27459ac9aba985d}
 
-\bibitem{nvme4173fix} QEMU upstream. ``hw/nvme: verify source and destination lba size for copy.'' commit \texttt{0b9935a84717}, 2026-10-21. \url{https://github.com/qemu/qemu/commit/0b9935a847175c29ea794bbf42a79230fbf4031b}
+\bibitem{nvme4173fix} QEMU upstream. ``hw/nvme: verify source and destination lba size for copy.'' commit \texttt{0b9935a84717}， 2026-10-21. \url{https://github.com/qemu/qemu/commit/0b9935a847175c29ea794bbf42a79230fbf4031b}
 
-\bibitem{osv7730} OSV. CVE-2024-7730 (virtio-snd \texttt{virtio\_snd\_pcm\_in\_cb} heap overflow;初始修復於 QEMU 9.1.0,commit \texttt{98e77e3dd8dd}——該初始修復其後被證明不完整;殘餘攻擊面追蹤為 CVE-2026-3195). \url{https://osv.dev/vulnerability/CVE-2024-7730}
+\bibitem{osv7730} OSV. CVE-2024-7730 (virtio-snd \texttt{virtio\_snd\_pcm\_in\_cb} heap overflow;初始修復於 QEMU 9.1.0,commit \texttt{98e77e3dd8dd}——該初始修復其後被證明不完整；殘餘攻擊面追蹤為 CVE-2026-3195). \url{https://osv.dev/vulnerability/CVE-2024-7730}
 
-\bibitem{cve3195} CVE-2026-3195 (virtio-snd \texttt{virtio\_snd\_handle\_rx\_xfer} integer underflow $\rightarrow$ heap OOB write;影響 QEMU 8.2.0--10.2.1;2026-03 修補). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-3195}; OtterSec writeup \url{https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/}
+\bibitem{cve3195} CVE-2026-3195 (virtio-snd \texttt{virtio\_snd\_handle\_rx\_xfer} integer underflow $\rightarrow$ heap OOB write;影響 QEMU 8.2.0--10.2.1;2026-03 修補). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-3195}； OtterSec writeup \url{https://osec.io/blog/virtio-snd-qemu-hypervisor-escape/}
 
-\bibitem{kernelvmscape} Linux kernel. ``VMSCAPE mitigation'' (\texttt{vmscape-for-linus-20250904};管理指南). \url{https://docs.kernel.org/admin-guide/hw-vuln/vmscape.html}
+\bibitem{kernelvmscape} Linux kernel. ``VMSCAPE mitigation'' (\texttt{vmscape-for-linus-20250904}；管理指南). \url{https://docs.kernel.org/admin-guide/hw-vuln/vmscape.html}
 
 \bibitem{qemusecurity} QEMU. ``Security.'' QEMU documentation. \url{https://www.qemu.org/docs/master/system/security.html}
 
-\bibitem{qemuseccompsrc} QEMU. \texttt{qemu-seccomp.c} (modular seccomp filter 實作). \url{https://github.com/AMDESE/qemu/blob/master/qemu-seccomp.c}; QEMU man page \url{https://www.qemu.org/docs/master/system/qemu-manpage.html}
+\bibitem{qemuseccompsrc} QEMU. \texttt{qemu-seccomp.c} (modular seccomp filter 實作). \url{https://github.com/AMDESE/qemu/blob/master/qemu-seccomp.c}； QEMU man page \url{https://www.qemu.org/docs/master/system/qemu-manpage.html}
 
 \bibitem{gitlab4671} QEMU GitLab issue \#4671. ``\texttt{spawn=deny} fails to block \texttt{execveat}/\texttt{setns}/\texttt{unshare}.'' \url{https://gitlab.com/qemu-project/qemu/-/work_items/4671}
 
@@ -690,7 +691,7 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{safelinking} Checkpoint Research. ``Safe-Linking: Eliminating a 20-Year-old malloc() Exploit Primitive.'' 2020. \url{https://research.checkpoint.com/2020/safe-linking-eliminating-a-20-year-old-malloc-exploit-primitive/}
 
-\bibitem{glibc234} glibc 2.34 release notes(\texttt{tcache\_key} 隨機化;移除 \texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook}). \url{https://sourceware.org/pipermail/libc-alpha/2021-July/}
+\bibitem{glibc234} glibc 2.34 release notes(\texttt{tcache\_key} 隨機化；移除 \texttt{\_\_malloc\_hook}/\texttt{\_\_free\_hook}). \url{https://sourceware.org/pipermail/libc-alpha/2021-July/}
 
 \bibitem{spectre19} P. Kocher et al. ``Spectre Attacks: Exploiting Speculative Execution.'' \textit{IEEE S\&P 2019}. \url{https://spectreattack.com/}
 
@@ -702,17 +703,17 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{bpi25} S. Rüegge, J. Wikner, K. Razavi. ``Branch Privilege Injection: Compromising Spectre v2 Hardware Mitigations by Exploiting Branch Predictor Race Conditions.'' \textit{USENIX Security 2025}. \url{https://www.usenix.org/conference/usenixsecurity25/presentation/ruegge}
 
-\bibitem{januscape} H. Kim (@v4bel). ``Januscape'' (CVE-2026-53359, KVM/x86 shadow MMU UAF;修復 \texttt{81ccda30b4e8}). \url{https://github.com/V4bel/Januscape}; oss-security 2026-07-06 \url{https://www.openwall.com/lists/oss-security/2026/07/06/7}
+\bibitem{januscape} H. Kim (@v4bel). ``Januscape'' (CVE-2026-53359, KVM/x86 shadow MMU UAF;修復 \texttt{81ccda30b4e8}). \url{https://github.com/V4bel/Januscape}； oss-security 2026-07-06 \url{https://www.openwall.com/lists/oss-security/2026/07/06/7}
 
-\bibitem{itscape} H. Kim (@v4bel). ``ITScape'' (CVE-2026-46316, KVM/arm64 vGIC-ITS refcount race;修復 \texttt{13031fb6b835}). \url{https://github.com/V4bel/ITScape}; oss-security 2026-06-10 \url{https://www.openwall.com/lists/oss-security/2026/06/10/16}
+\bibitem{itscape} H. Kim (@v4bel). ``ITScape'' (CVE-2026-46316, KVM/arm64 vGIC-ITS refcount race;修復 \texttt{13031fb6b835}). \url{https://github.com/V4bel/ITScape}； oss-security 2026-06-10 \url{https://www.openwall.com/lists/oss-security/2026/06/10/16}
 
-\bibitem{vghost26} Tencent Zhuque Lab. ``Vghost'' (CVE-2026-74580, vhost stale IOTLB;修復 \texttt{de845981da67}). 2026-10. \url{https://matrix.tencent.com/en/2026/10/12/vghost-cve-2026-74580}; oss-security \url{https://www.openwall.com/lists/oss-security/2026/10/14/2}
+\bibitem{vghost26} Tencent Zhuque Lab. ``Vghost'' (CVE-2026-74580, vhost stale IOTLB;修復 \texttt{de845981da67}). 2026-10. \url{https://matrix.tencent.com/en/2026/10/12/vghost-cve-2026-74580}； oss-security \url{https://www.openwall.com/lists/oss-security/2026/10/14/2}
 
 \bibitem{icarus26} Icarus. ``Guest-to-host escape via QEMU NVMe COPY $+$ FORMAT NVM TOCTOU.'' 2026-10-29. \url{https://icarus.codes/blog/qemu-escape}
 
 \bibitem{cyberstan26} cyberstan.co.uk. ``Guest-to-host escape via QEMU CXL Type 3 mailbox overflows.'' 2026-04-06. \url{https://cyberstan.co.uk/cxl-guest-to-host-escape/}
 
-\bibitem{qemutiny26} V12 Security. ``QEMUtiny'' (CXL mailbox 攻擊鏈,oss-security 2026-05-20). \url{https://www.openwall.com/lists/oss-security/2026/05/20/4}
+\bibitem{qemutiny26} V12 Security. ``QEMUtiny'' (CXL mailbox 攻擊鏈，oss-security 2026-05-20). \url{https://www.openwall.com/lists/oss-security/2026/05/20/4}
 
 \bibitem{darkkiller25} BIT-M (Y. Jia, X. Lei). ``DarkKiller: A QEMU/KVM Black Box Escape via Virtio Devices.'' No Hat 2025. \url{https://www.youtube.com/watch?v=jprnYIjDjHM}
 
@@ -738,7 +739,7 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{virtfuzz24} S. Huster, M. Hollick, J. Classen. ``To Boldly Go Where No Fuzzer Has Gone Before: Finding Bugs in Linux' Wireless Stacks through VirtIO Devices.'' \textit{IEEE S\&P 2024}. \url{https://doi.org/10.1109/sp54263.2024.00024}
 
-\bibitem{nyx21} S. Schumilo, C. Aschermann, A. Abbasi, S. Wörner, T. Holz. ``Nyx: Greybox Hypervisor Fuzzing using Fast Snapshots and Affine Types.'' \textit{USENIX Security 2021}, pp.~2597--2614. \url{https://www.usenix.org/conference/usenixsecurity21/presentation/schumilo}
+\bibitem{nyx21} S. Schumilo, C. Aschermann, A. Abbasi, S. Wörner, T. Holz. ``Nyx: Greybox Hypervisor Fuzzing using Fast Snapshots and Affine Types.'' \textit{USENIX Security 2021}， pp.~2597--2614. \url{https://www.usenix.org/conference/usenixsecurity21/presentation/schumilo}
 
 \bibitem{hypercube20} S. Schumilo, C. Aschermann, Y. Fratrik, H. Bos, K. Razavi. ``HYPER-CUBE: High-Throughput Hypervisor Fuzzing.'' \textit{NDSS 2020}. \url{https://www.ndss-symposium.org/wp-content/uploads/2020/02/23096.pdf}
 
@@ -746,7 +747,7 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{foreshadow18} J. Van Bulck et al. ``Foreshadow: Extracting the Keys to the Intel SGX Kingdom with Transient Out-of-Order Execution.'' \textit{USENIX Security 2018}. \url{https://foreshadowattack.eu/}
 
-\bibitem{mds19} M. Lipp et al. and multiple teams. ``MDS / RIDL / ZombieLoad / Fallout.'' \textit{USENIX Security 2019}. \url{https://mdsattacks.com/}; \url{https://zombieloadattack.com/}
+\bibitem{mds19} M. Lipp et al. and multiple teams. ``MDS / RIDL / ZombieLoad / Fallout.'' \textit{USENIX Security 2019}. \url{https://mdsattacks.com/}； \url{https://zombieloadattack.com/}
 
 \bibitem{downfall23} D. Moghimi. ``Downfall: Exploiting Speculative Data Gathering.'' \textit{USENIX Security 2023}. \url{https://downfall.page/}
 
@@ -764,15 +765,15 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{civ24} Y. Huang, K. Huang, M. Ennis et al. ``SoK: Understanding the Attack Surface in Device Driver Isolation Frameworks.'' arXiv:2412.16754, 2024. \url{https://arxiv.org/pdf/2412.16754}
 
-\bibitem{greens25} M. Ahvenjärvi. ``Greens: Rethinking Device Models for Reduced Attack Surface.'' Oamk 學士論文(初步工程證據;非生產級 Rust VMM 主張的主要依據),2025. \url{https://theseus.fi/handle/10024/899763}
+\bibitem{greens25} M. Ahvenjärvi. ``Greens: Rethinking Device Models for Reduced Attack Surface.'' Oamk 學士論文(初步工程證據；非生產級 Rust VMM 主張的主要依據),2025. \url{https://theseus.fi/handle/10024/899763}
 
-\bibitem{kvm07} A. Kivity, Y. Kamay, D. Laor, U. Lublin, A. Liguori. ``kvm: the Linux Virtual Machine Monitor.'' \textit{Ottawa Linux Symposium (OLS)}, 2007. \url{https://www.kernel.org/doc/ols/2007/ols2007v1-pages-225-230.pdf}
+\bibitem{kvm07} A. Kivity, Y. Kamay, D. Laor, U. Lublin, A. Liguori. ``kvm: the Linux Virtual Machine Monitor.'' \textit{Ottawa Linux Symposium (OLS)}， 2007. \url{https://www.kernel.org/doc/ols/2007/ols2007v1-pages-225-230.pdf}
 
-\bibitem{firecracker20} A. Agache et al. ``Firecracker: Lightweight Virtualization for Serverless Applications.'' \textit{USENIX NSDI 2020}, pp.~419--434. \url{https://www.usenix.org/system/files/nsdi20-paper-agache.pdf}
+\bibitem{firecracker20} A. Agache et al. ``Firecracker: Lightweight Virtualization for Serverless Applications.'' \textit{USENIX NSDI 2020}， pp.~419--434. \url{https://www.usenix.org/system/files/nsdi20-paper-agache.pdf}
 
 \bibitem{nioh23} Nioh-PT. ``Runtime Virtual I/O Filtering for Hypervisor Device Emulation.'' \textit{ACSAC 2023}. \url{https://doi.org/10.1145/3555776.3577687}
 
-\bibitem{fwinst20} FWinst. ``Filtering Emulator Instructions per Context.'' \textit{IEICE Trans.\ Inf.\ \& Syst.}, 2020. \url{https://doi.org/10.1587/transinf.2019edp7186}
+\bibitem{fwinst20} FWinst. ``Filtering Emulator Instructions per Context.'' \textit{IEICE Trans.\ Inf.\ \& Syst.}， 2020. \url{https://doi.org/10.1587/transinf.2019edp7186}
 
 \bibitem{nexen17} Y. Bao et al. ``Nexen: An Fine-grained Hypervisor with Slicing.'' \textit{NDSS 2017}. \url{https://ipads.sjtu.edu.cn/_media/publications/nexen-ndss17.pdf}
 
@@ -780,27 +781,27 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{delegav23} ``Delegated Virtualization.'' \textit{OSDI 2023}. \url{https://www.usenix.org/system/files/osdi23-chen.pdf}
 
-\bibitem{pek13} B. Pék, L. Buttyán, B. Bencsáth. ``A Survey of Security Issues in Hardware Virtualization.'' \textit{ACM Computing Surveys / ICISS}, 2013. \url{https://dl.acm.org/doi/10.1145/2480741.2480757}
+\bibitem{pek13} B. Pék, L. Buttyán, B. Bencsáth. ``A Survey of Security Issues in Hardware Virtualization.'' \textit{ACM Computing Surveys / ICISS}， 2013. \url{https://dl.acm.org/doi/10.1145/2480741.2480757}
 
-\bibitem{sgandurra16} D. Sgandurra, E. Lupu. ``Evolution of Attacks, Threat Modeling, and Attack Tools in Cloud Computing.'' \textit{IEEE Security \& Privacy / ACM}, 2016. \url{https://dl.acm.org/doi/10.1145/2856126}
+\bibitem{sgandurra16} D. Sgandurra, E. Lupu. ``Evolution of Attacks, Threat Modeling, and Attack Tools in Cloud Computing.'' \textit{IEEE Security \& Privacy / ACM}， 2016. \url{https://dl.acm.org/doi/10.1145/2856126}
 
-\bibitem{patil19} H. Patil, C. Modi. ``Cloud Computing Security: A Survey of Security Attacks and Solutions in Cloud.'' \textit{ACM}, 2019. \url{https://dl.acm.org/doi/10.1145/3287306}
+\bibitem{patil19} H. Patil, C. Modi. ``Cloud Computing Security: A Survey of Security Attacks and Solutions in Cloud.'' \textit{ACM}， 2019. \url{https://dl.acm.org/doi/10.1145/3287306}
 
 \bibitem{libvirtsvirt} libvirt. ``sVirt / QEMU security confinement.'' \url{https://www.libvirt.org/kbase/qemu-passthrough-security.html}
 
-\bibitem{virtiofsd} QEMU. \texttt{tools/virtiofsd} (vhost-user 常駐程式;sandbox=namespace). \url{https://gitlab.com/qemu-project/qemu/-/blob/master/tools/virtiofsd/}
+\bibitem{virtiofsd} QEMU. \texttt{tools/virtiofsd} (vhost-user 常駐程式；sandbox=namespace). \url{https://gitlab.com/qemu-project/qemu/-/blob/master/tools/virtiofsd/}
 
 \bibitem{passt25} Red Hat Developers. ``Enable rootless VMs with user-mode networking using passt.'' 2025-07-29. \url{https://developers.redhat.com/articles/2025/07/29/enable-rootless-vms-user-mode-networking-using-passt}
 
-\bibitem{crosvm} crosvm Book(Google;採 sandbox 化裝置程序的 Rust VMM). \url{https://crosvm.dev/book/}
+\bibitem{crosvm} crosvm Book(Google;採 sandbox 化裝置行程的 Rust VMM). \url{https://crosvm.dev/book/}
 
 \bibitem{gkesandbox} Google Cloud. ``GKE Sandbox (Kata Containers $+$ Cloud Hypervisor).'' \url{https://cloud.google.com/kubernetes-engine/docs/concepts/sandboxing}
 
-\bibitem{cve93834} CVE-2026-93834 (QEMU 9pfs Tlcreate/Twalk race UAF;修復 \texttt{fe9e30899f}). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-93834}; GitLab \#4491; writeup(技術報告)\url{https://kimmo.cloud/CVE-2026-93834/}
+\bibitem{cve93834} CVE-2026-93834 (QEMU 9pfs Tlcreate/Twalk race UAF;修復 \texttt{fe9e30899f}). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-93834}； GitLab \#4491; writeup\url{https://kimmo.cloud/CVE-2026-93834/}
 
-\bibitem{cve50626} CVE-2026-50626 (virtio common layer \texttt{virtio\_queue\_set\_num} 溢位;packed/IN\_ORDER). Cloudflare Zero Wire. \url{https://radar.cloudflare.com/zero-wire/cves/CVE-2026-50626}
+\bibitem{cve50626} CVE-2026-50626 (virtio common layer \texttt{virtio\_queue\_set\_num} 溢位；packed/IN\_ORDER). Cloudflare Zero Wire. \url{https://radar.cloudflare.com/zero-wire/cves/CVE-2026-50626}
 
-\bibitem{qemusecproc} QEMU. ``Security Process.'' \url{https://www.qemu.org/contribute/security-process/};qemu-devel 2026-06 公告 \url{https://lists.nongnu.org/archive/html/qemu-devel/2026-06/msg04816.html}
+\bibitem{qemusecproc} QEMU. ``Security Process.'' \url{https://www.qemu.org/contribute/security-process/}；qemu-devel 2026-06 公告 \url{https://lists.nongnu.org/archive/html/qemu-devel/2026-06/msg04816.html}
 
 \bibitem{boundary26} commandlinux. ``QEMU relaxes its ban on AI contributions and narrows the scope of security disclosures.'' 2026-12. \url{https://commandlinux.com/news/qemu-relaxes-its-ban-on-ai-contributions-and-narrows-the-scope-of-security-disclosures/}
 
@@ -818,13 +819,13 @@ CPU 微架構共享狀態(VMSCAPE\cite{vmscape26}、Skyfall/StackWarp) & \textbf
 
 \bibitem{nebusec26} NebuSec. ``From Patch to KVM and Firecracker Escape (CVE-2026-99999).'' 2026-11-19. \url{https://nebusec.ai/research/cve-2026-99999-kvm-firecracker-escape/}
 
-\bibitem{blast26} 本專案調查筆記。「Real-world blast radius and actual impact survey (2025--2026).」 \texttt{docs/research/06-blast-radius-real-world-impact.md},2026-12-15(彙整 DigitalOcean / Cloudflare / HCP Terraform / Zeabur / Railway / Xen XSA-523 / ESXi MAESTRO / SSHole 事件與 2026 年 Rust VMM 淪陷案例)
+\bibitem{blast26} 本專案調查筆記。「Real-world blast radius and actual impact survey (2025--2026).」 \texttt{docs/research/06-blast-radius-real-world-impact.md}，2026-12-15(彙整 DigitalOcean / Cloudflare / HCP Terraform / Zeabur / Railway / Xen XSA-523 / ESXi MAESTRO / SSHole 事件與 2026 年 Rust VMM 淪陷案例)
 
-\bibitem{cve99312} CVE-2026-99312 (KVM/x86 巢狀分頁表 UAF;於 DigitalOcean Droplet 上示範:guest root 可讀取約 127 GB 宿主記憶體並寫入宿主核心記憶體). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-99312}
+\bibitem{cve99312} CVE-2026-99312 (KVM/x86 巢狀分頁表 UAF;於 DigitalOcean Droplet 上示範：guest root 可讀取約 127 GB 宿主機記憶體並寫入宿主機核心記憶體). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-99312}
 
-\bibitem{ssh26} CVE-2026-123158 (「SSHole」:OpenSSH $+$ musl \texttt{crypt()} 錯誤回傳 \texttt{*},使非 PAM 系統可被未認證登入;揭露後約 40 小時即觀察到大規模野外利用). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-123158}
+\bibitem{ssh26} CVE-2026-123158 (「SSHole」：OpenSSH $+$ musl \texttt{crypt()} 錯誤回傳 \texttt{*}，使非 PAM 系統可被未認證登入；揭露後約 40 小時即觀察到大規模野外利用). NVD \url{https://nvd.nist.gov/vuln/detail/CVE-2026-123158}
 
-\bibitem{xenxsa523} Xen Project. ``XSA-523'' (\texttt{grant copy} 檢查誤用;CVE-2026-102703/102704,影響 Xen 4.6+;波及 Qubes OS / XCP-ng). 2026-11. \url{https://xenbits.xen.org/xsa/advisory-523.html}
+\bibitem{xenxsa523} Xen Project. ``XSA-523'' (\texttt{grant copy} 檢查誤用；CVE-2026-102703/102704,影響 Xen 4.6+;波及 Qubes OS / XCP-ng). 2026-11. \url{https://xenbits.xen.org/xsa/advisory-523.html}
 
 \bibitem{cisakev} CISA. ``Known Exploited Vulnerabilities Catalog'' (MAESTRO CVE-2025-22224/22225/22226 已列入). \url{https://www.cisa.gov/known-exploited-vulnerabilities-catalog}
 
