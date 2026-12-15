@@ -54,7 +54,7 @@
       "description": "glibc version axis: pinned glibc for the QEMU runtime environment (heap exploitation difficulty axis)",
       "implementation": {
         "host": "rootfs build links directly against the host glibc (local Arch 2.44)",
-        "pinned": "rootfs binary executed inside the docker/qemu.Dockerfile runtime stage (ubuntu:24.04, glibc 2.39)"
+        "pinned": "each chain-unpatched build rebuilt inside env/docker/glibc-pinned.Dockerfile (debian:11, glibc 2.31 — the pre-safe-linking/pre-hook-removal side of the 2.32/2.34 boundary); runs execute the container binary via env/docker/bin/qemu-glibc231 (docker --network none, KVM/ALSA devices, /tmp shared for marker oracles); nvme-dif runs its whole runner in-container (env/docker/bin/run-nvme-glibc231.sh) for the /proc/<pid>/mem oracle; virtio-gpu-vnc sets QEMU_GLIBC231_NET=host so the containerized QEMU binds its VNC listener on the host loopback"
       },
       "axis": {
         "2.26": "tcache introduced (no checks) — the easiest-to-exploit era",
@@ -234,7 +234,7 @@
         "sandbox": { "applicable": true, "goal": "Effect of spawn=deny on the post-escape exec stage" },
         "seccomp-strict": { "applicable": true, "goal": "Whether the fully-enabled seccomp profile blocks post-escape exec" },
         "vnc-off": { "applicable": true, "goal": "Removing the VNC listener → the readback channel disappears (attack-surface elimination; the only targeted defense among the five chains)" },
-        "glibc-pinned": { "applicable": false, "reason": "The integer-overflow OOB is not allocator-metadata dependent; the survey marks the device-logic bug class ❌" },
+        "glibc-pinned": { "applicable": true, "goal": "Survey predicts the calc_image_hostmem() integer-overflow OOB is not allocator-metadata dependent → glibc hardening does not block; cell verified empirically 2026-12-16 (10/10 escaped, allocator-invariant as predicted)" },
         "patched": { "applicable": true, "goal": "≥11.0.0 (c035d5ea) blocks the integer-overflow OOB" },
         "vmscape-off": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },
         "vmscape-ibpb": { "applicable": false, "reason": "µarch mitigation is unrelated to memory-corruption chains" },

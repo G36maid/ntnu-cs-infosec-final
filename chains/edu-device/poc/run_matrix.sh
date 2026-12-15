@@ -7,9 +7,10 @@ KERNEL="$ROOT/env/guest/iso/vmlinuz-virt"
 INITRD="$ROOT/env/guest/iso/initramfs-virt"
 POC_DIR="$ROOT/env/guest/poc-fs/edu-device"
 RUNS_DIR="$ROOT/env/guest/runs/edu-device"
-POC="$ROOT/chains/edu-device/poc/edu-poc"
-QEMU_UNPATCHED="$ROOT/env/build/qemu-1a02d1d0/rootfs/usr/local/bin/qemu-system-x86_64"
-QEMU_PATCHED="$ROOT/env/build/qemu-v11.1.0/rootfs/usr/local/bin/qemu-system-x86_64"
+POC="${EDU_POC_BIN:-$ROOT/chains/edu-device/poc/edu-poc}"
+QEMU_UNPATCHED="${QEMU_UNPATCHED:-$ROOT/env/build/qemu-1a02d1d0/rootfs/usr/local/bin/qemu-system-x86_64}"
+QEMU_PATCHED="${QEMU_PATCHED:-$ROOT/env/build/qemu-v11.1.0/rootfs/usr/local/bin/qemu-system-x86_64}"
+QEMU_PINNED="${QEMU_PINNED:-$ROOT/env/build/qemu-1a02d1d0-glibc231/rootfs/usr/local/bin/qemu-system-x86_64}"
 JSONL="$ROOT/results/raw-fragments/edu-device.jsonl"
 
 BOOT_TIMEOUT=240
@@ -17,16 +18,25 @@ ORACLE_TIMEOUT=90
 N="${1:-10}"
 CELLS="${2:-baseline,sandbox,seccomp-strict,patched}"
 
-declare -A QEMU_BIN=([baseline]="$QEMU_UNPATCHED" [sandbox]="$QEMU_UNPATCHED" [seccomp-strict]="$QEMU_UNPATCHED" [patched]="$QEMU_PATCHED")
-declare -A QEMU_COMMIT=([baseline]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [sandbox]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [seccomp-strict]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [patched]=84f07211cc5b4fc6a371559bf8a5de4fb068e648)
+PINNED_COMMIT="1a02d1d0c810c93dfeff149090c18a6658d0e824"
+PINNED_INFO="$QEMU_PINNED"
+for _ in 1 2 3 4; do PINNED_INFO="$(dirname "$PINNED_INFO")"; done
+PINNED_INFO="$PINNED_INFO/build-info.txt"
+[[ -f "$PINNED_INFO" ]] && PINNED_COMMIT="$(awk -F= '/^qemu_commit=/{print $2}' "$PINNED_INFO")"
+
+declare -A QEMU_BIN=([baseline]="$QEMU_UNPATCHED" [sandbox]="$QEMU_UNPATCHED" [seccomp-strict]="$QEMU_UNPATCHED" [patched]="$QEMU_PATCHED" [glibc-pinned]="$QEMU_PINNED")
+declare -A QEMU_COMMIT=([baseline]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [sandbox]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [seccomp-strict]=1a02d1d0c810c93dfeff149090c18a6658d0e824 [patched]=84f07211cc5b4fc6a371559bf8a5de4fb068e648 [glibc-pinned]="$PINNED_COMMIT")
 declare -A SANDBOX_FLAGS=(
   [baseline]=""
   [sandbox]="-sandbox on"
   [seccomp-strict]="-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
   [patched]=""
+  [glibc-pinned]=""
 )
 
 GLIBC="$(ldd --version | head -1 | awk '{print $NF}')"
+# glibc-pinned cell: QEMU runs inside the container runtime; record THAT glibc
+GLIBC_PINNED="${GLIBC_PINNED:-2.31}"
 ISO_HASH="$(sha256sum "$ISO" | awk '{print $1}')"
 
 mkdir -p "$RUNS_DIR" "$POC_DIR" "$(dirname "$JSONL")"
@@ -169,7 +179,7 @@ run_one() {
 
     local duration=$((SECONDS - t0))
     printf '{"run_id":"%s","chain":"edu-device","config":"%s","qemu_commit":"%s","glibc":"%s","guest_image_hash":"%s","started_at":"%s","duration_s":%d,"outcome":"%s","evidence_path":"%s"}\n' \
-        "$runid" "$cell" "${QEMU_COMMIT[$base]}" "$GLIBC" "$ISO_HASH" "$started_at" "$duration" "$outcome" "$rdir" \
+        "$runid" "$cell" "${QEMU_COMMIT[$base]}" "$( [[ "$cell" == glibc-pinned ]] && echo "$GLIBC_PINNED" || echo "$GLIBC" )" "$ISO_HASH" "$started_at" "$duration" "$outcome" "$rdir" \
         >> "$JSONL"
     echo "[run] $runid outcome=$outcome duration=${duration}s"
     rm -f "$rdir/serial.in" "$rdir/serial.out"

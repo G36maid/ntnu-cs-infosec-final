@@ -14,7 +14,7 @@ MAX_CONSEC_ERROR="${3:-3}"
 
 mkdir -p "$SHARE" "$RUNS" "$ROOT/results/raw-fragments"
 
-PY="$(uv run --quiet python -c 'import sys; print(sys.executable)')"
+PY="${VGPU_PYTHON:-$(uv run --quiet python -c 'import sys; print(sys.executable)')}"
 echo "[run_chain] interpreter: $PY"
 echo "[run_chain] building static guest PoC binary"
 gcc -static -O2 -Wall -o "$POC/vgpu-poc" "$POC/vgpu-poc.c" 2>/dev/null || \
@@ -24,7 +24,7 @@ cp "$POC/vgpu-poc" "$POC/run.sh" "$POC/vnc_leak_reader.py" "$SHARE/"
 
 CELLS=("$CELL")
 if [[ "$CELL" == "all" ]]; then
-  CELLS=(baseline sandbox seccomp-strict vnc-off patched)
+  CELLS=(baseline sandbox seccomp-strict vnc-off glibc-pinned patched)
 fi
 
 for cell in "${CELLS[@]}"; do

@@ -24,3 +24,8 @@ FROM ubuntu:24.04
 COPY --from=build /usr/local/bin/qemu-system-x86_64 /usr/local/bin/
 # guest images 與 PoC 一律以 volume 掛載，不進 image
 ENTRYPOINT ["qemu-system-x86_64"]
+
+# NOTE: this image (ubuntu:24.04, glibc 2.39) is NOT the glibc-pinned defense-axis
+# runtime — it cannot test the 2.32/2.34 boundary. The measured glibc-pinned cells
+# use env/docker/glibc-pinned.Dockerfile (debian:11, glibc 2.31) + bin/qemu-glibc231;
+# see env/configs/defenses.json "glibc-pinned".implementation.

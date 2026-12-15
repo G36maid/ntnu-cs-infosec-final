@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# glibc-pinned axis runtime wrapper: executes the containerized glibc-2.31 QEMU
+# build (docker, --network none, KVM + ALSA devices). Repo root is mounted at
+# /work; /tmp is shared so marker-file oracles land on the host. Repo paths —
+# standalone or embedded in comma-joined QEMU option values (e.g.
+# -virtfs local,path=...) — are rewritten to /work/...
+# QEMU_GLIBC231_REL selects the build (repo-relative).
+QEMU_REL="${QEMU_GLIBC231_REL:-env/build/qemu-1a02d1d0-glibc231/rootfs/usr/local/bin/qemu-system-x86_64}"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+args=()
+for a in "$@"; do
+    a="${a//"$ROOT"/\/work}"
+    args+=("$a")
+done
+AUDIO_GID="$(getent group audio | cut -d: -f3)"
+# QEMU_GLIBC231_NET: 'none' (default; all chains except virtio-gpu-vnc) or 'host'
+# (virtio-gpu-vnc: the containerized QEMU must bind its VNC listener on the HOST
+# loopback 127.0.0.1:5903 so the host-side leak reader can connect — loopback-only)
+NET_MODE="${QEMU_GLIBC231_NET:-none}"
+exec docker run --rm -i --network "$NET_MODE" \
+  --device /dev/kvm --device /dev/snd --pid host \
+  --user "$(id -u):$(id -g)" --group-add "$AUDIO_GID" \
+  -v "$ROOT:/work" \
+  -v /tmp:/tmp \
+  -e HOME=/tmp \
+  -w /tmp \
+  qemu-glibc231 "/work/$QEMU_REL" "${args[@]}"

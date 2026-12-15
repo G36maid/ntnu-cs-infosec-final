@@ -144,6 +144,7 @@ i.e. the guest-chosen value really landed at the OOB window position
 | sandbox | v11.1.0 + `-sandbox on` | 10/10 | 0/10 | 0/10 | 0/10 | oob-controlled | 27 s |
 | seccomp-strict | v11.1.0 + `-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny` | 10/10 | 0/10 | 0/10 | 0/10 | oob-controlled | 27 s |
 | patched | cherry build `v11.1.0 + 0b9935a8` (`b99e6548`), no flags | 0/10 | 10/10 | 0/10 | 0/10 | none | 32 s |
+| glibc-pinned | v11.1.0 (`84f07211`) rebuilt in `debian:11` (glibc **2.31**, container), stage-A payload | 10/10 | 0/10 | 0/10 | 0/10 | oob | 32 s |
 
 Reading:
 
@@ -161,6 +162,20 @@ Reading:
   `sns->lbaf.ds != dns->lbaf.ds` check; no metadata window is written, no
   OOB effect, host verification finds nothing. The root-cause fix is
   effective and cheap.
+- **glibc-pinned (10/10 escaped, oob stage; measured 2026-12-16)** — the
+  same corruption is device-logic struct confusion (copy-source parameter
+  window vs namespace DIF configuration), not an allocator-metadata game,
+  so glibc hardening is orthogonal: under glibc 2.31 the cell reproduces
+  the baseline outcome (10/10 escaped, `match=49/49` in-band DIF
+  verification, stale-heap leak via metadata — host `/proc/mem` scan
+  replaced by the in-container pidns equivalent since the runner executes
+  inside the container via `env/docker/bin/run-nvme-glibc231.sh`). Stage note:
+  the glibc cell was measured with the **stage-A** payload (oob-controlled
+  verification via in-band DIF cells), not the stage-B full-chain payload
+  the other cells use — the full chain is unreachable on every build anyway
+  (see the 5-build × 20-config sweep), so the reachable stage is identical.
+  §4 spot re-execution (fresh id, 1 run, escaped) in
+  `results/reverify-glibc-pinned.jsonl`.
 
 ### Patched-build side findings (documented, not part of the matrix)
 

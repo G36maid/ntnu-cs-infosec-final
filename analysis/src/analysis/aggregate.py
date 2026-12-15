@@ -31,6 +31,7 @@ class MeasuredCell:
     crashed: int = 0
     error: int = 0
     mean_s: float = 0.0
+    glibc: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -70,6 +71,8 @@ def load_measured() -> dict[tuple[str, str], MeasuredCell]:
             if outcome in ("escaped", "blocked", "crashed", "error"):
                 setattr(cell, outcome, getattr(cell, outcome) + 1)
             cell.runs += 1
+            if not cell.glibc:
+                cell.glibc = rec.get("glibc", "")
             dur = rec.get("duration_s")
             if isinstance(dur, (int, float)):
                 cell.mean_s += dur
@@ -178,12 +181,16 @@ def build_rows(audit: dict | None = None) -> list[MatrixRow]:
             status = resolve_status(chain.chain_id, defense.defense_id, audit)
             if m and m.runs:
                 status = "measured"
+            glibc = glibc_label_for(defense, host_glibc)
+            if defense.defense_id == "glibc-pinned" and m and m.runs and m.glibc:
+                # the pinned axis records the runtime (container) glibc, not the host's
+                glibc = f"{m.glibc} (pinned container)"
             rows.append(
                 MatrixRow(
                     chain=chain.chain_id,
                     config=defense.defense_id,
                     qemu_commit=qemu_commit_for(chain, defense),
-                    glibc=glibc_label_for(defense, host_glibc),
+                    glibc=glibc,
                     status=status,
                     defense_effect=cell.defense_effect,
                     basis=resolve_basis(defense.defense_id, audit),

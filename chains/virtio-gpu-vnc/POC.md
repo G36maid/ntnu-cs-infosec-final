@@ -1,6 +1,6 @@
 # Chain 5 PoC — virtio-gpu integer overflow → OOB write + VNC heap readback (CVE-2026-3886 / ZDI-CAN-27578)
 
-**Repro status: reproduced (all five matrix cells, n=10 each, 50/50 deterministic outcomes).**
+**Repro status: reproduced (all six matrix cells, n=10 each, 60/60 deterministic outcomes).**
 Oracle per the chain definition: a guest-planted unique marker string appears in the VNC
 framebuffer-update stream → `escaped`; no marker and QEMU alive → `blocked`; QEMU died →
 `crashed`; infra failure → `error`.
@@ -110,6 +110,7 @@ spell them out:
 | seccomp-strict | v10.2.0 | + `-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny` | **10/10** | 0 | 0 | 0 | full ×10 | ~6.0 s |
 | vnc-off | v10.2.0 | `-vnc none` | 0 | **10/10** | 0 | 0 | overflow ×10 | ~24.8 s |
 | patched | v11.1.0 (`84f07211cc`) | `-vnc 127.0.0.1:3` | 0 | **10/10** | 0 | 0 | none ×10 | ~25.8 s |
+| glibc-pinned | v10.2.0 (`698104725e`) rebuilt in `debian:11` (glibc **2.31**, container), `-vnc 127.0.0.1:3` | — | **10/10** | 0 | 0 | 0 | full ×10 | ~6.2 s |
 
 Reading against `chains/README.md`'s defense-layer table:
 
@@ -128,18 +129,24 @@ Reading against `chains/README.md`'s defense-layer table:
 - **patched** — root cause removed: `calc_image_hostmem()` in 64-bit refuses
   `0x40000001×128` (`> UINT32_MAX`), the resource is never created (`victim-refused`),
   no OOB object exists → blocked.
+- **glibc-pinned (measured 2026-12-16)** — 10/10 escaped, stage=full, ~6.2 s:
+  identical to baseline. The containerized QEMU (glibc 2.31) binds its VNC
+  listener on the host loopback (`QEMU_GLIBC231_NET=host`), so the leak reader
+  is unchanged. Confirms the allocator-invariance argument below empirically:
+  `defenses.json` previously marked the cell n/a on exactly this reasoning;
+  the cell is now measured and the n/a prediction held.
 
-## Why the glibc axis is n/a
+## Why the glibc axis does not block this chain (measured)
 
-`defenses.json` marks `glibc-pinned` inapplicable for this chain and the runs confirm it:
+The runs (glibc-pinned cell, 10/10 escaped) confirm the structural argument:
 the corrupted object is **not** a glibc heap chunk. The 2D resource image is allocated by
 `qemu_pixman_image_new_shareable()` → `qemu_memfd_alloc()` (`memfd_create` + `ftruncate(512)`
 + `mmap`, MAP_SHARED), so both the OOB write target and the leak source live in a memfd
 mapping, and the exploit primitive is a linear offset from a device-visible base pointer —
 not an allocator-metadata game (no tcache/fastbin/unsorted-bin state is touched). The
-public writeup's main demo also targets macOS (libmalloc), not glibc. The matrix therefore
-records `glibc: "host-glibc-2.44"` uniformly with no A/B; the entire chain outcome is
-invariant to the host allocator.
+public writeup's main demo also targets macOS (libmalloc), not glibc. The matrix records
+`glibc-2.31 (pinned container)` for the glibc-pinned cell; the entire chain outcome is
+invariant to the allocator, exactly as predicted before the measurement.
 
 ## Evidence paths
 

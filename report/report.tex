@@ -54,8 +54,8 @@ userspace sandbox 與微架構洩漏是正交的防禦，並在我們自己的 A
 （4）建立可重現的方法論：具原始碼溯源紀錄的釘版 QEMU 建置、防禦組態分類法、
 uv 自動化 harness 與結果分類，以及嚴格的四級證據紀律（文獻值/主機組態驗證/
 防禦邊界推導/實測重現）。計畫的重現已於 2026-12-15 在我們自己的宿主機上
-執行：260 筆可溯源的執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格，4 條攻擊鏈
-（共 5 條）達到端對端重現，第五條停在已記錄的邊界（glibc 軸與 VMSCAPE 差異格仍待量測）。
+執行：300 筆可溯源的執行紀錄，其中 220 筆構成 35 格矩陣中的 22 個實測格，4 條攻擊鏈
+（共 5 條）達到端對端重現，第五條停在已記錄的邊界（VMSCAPE 差異格仍待量測；glibc 軸已於 2026-12-16 量測）。
 所有分析標的皆為公開且已修補的研究；實驗僅於我們自有測試環境中執行。
 \end{abstract}
 
@@ -92,7 +92,7 @@ Hypervisor（虛擬機器監視器）的 guest-to-host 隔離（虛擬機器逃�
   \item \textbf{RQ3}：VMSCAPE 為何能跨越 guest/host 邊界——分支預測器隔離模型的缺口在哪裡——以及為何 userspace 層級的防禦對它無效？
 \end{itemize}
 
-重現已於 2026-12-15 執行（260 筆可溯源執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格，其餘為版面掃描、校準與探針等輔助執行）；因此本報告針對 RQ1 提出\textbf{逐鏈的實測重現結果}（第~\ref{sec:chains} 與第~\ref{sec:measured} 節）；針對 RQ2 提出\textbf{含實測格的文獻證據矩陣}（第~\ref{sec:matrix} 節）；針對 RQ3 提出\textbf{完整機制分析、宿主機組態層級驗證與已實測的 IBPB 格}（第~\ref{sec:vmscape} 節）。文獻衍生的量化數值仍明確標示為文獻值（見第~\ref{sec:method} 節的四級證據紀律）。
+重現已於 2026-12-15 與 2026-12-16 執行（300 筆可溯源執行紀錄，其中 220 筆構成 35 格矩陣中的 22 個實測格，其餘為版面掃描、校準與探針等輔助執行）；因此本報告針對 RQ1 提出\textbf{逐鏈的實測重現結果}（第~\ref{sec:chains} 與第~\ref{sec:measured} 節）；針對 RQ2 提出\textbf{含實測格的文獻證據矩陣}（第~\ref{sec:matrix} 節）；針對 RQ3 提出\textbf{完整機制分析、宿主機組態層級驗證與已實測的 IBPB 格}（第~\ref{sec:vmscape} 節）。文獻衍生的量化數值仍明確標示為文獻值（見第~\ref{sec:method} 節的四級證據紀律）。
 
 \subsection{貢獻}
 
@@ -174,10 +174,10 @@ VMSCAPE 的核心洞見（詳見第~\ref{sec:vmscape} 節）是：此模型把 h
   \item \textbf{Tier A（文獻值）}：取自已發表論文、官方文件或原始 writeup 的量化數值與定性結論（例如 VMSCAPE 的 154~B/s、ThreatBook 鏈的 7/7）。引用時必標明來源；本報告\textbf{絕不}將其呈現為自身的測量結果。
   \item \textbf{Tier B（宿主機/建置驗證）}：在我們自己的機器上第一手驗證的\textbf{組態層級}事實（CPU/核心/QEMU 版本、sysfs 緩解措施狀態、裝置建置可用性、建置溯源紀錄）。Tier B 不包含任何攻擊執行結果。
   \item \textbf{Tier C（防禦邊界推導）}：由 Tier A 機制事實 $+$ 程式碼位置出發的邏輯推導（例如「seccomp 過濾系統呼叫且不改變快取狀態，因此對微架構洩漏無效」）。推導鏈在文中明確陳述。
-  \item \textbf{Tier M（實測重現）}：2026-12-15 在我們自己的宿主機上執行重現實驗所得的結果——260 筆可溯源執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格（每格 $n{=}10$ 次全新 QEMU 執行，並依第~\ref{sec:method} 節的結果分類歸類），其餘 80 筆為版面掃描、校準與探針等輔助執行。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄（依本專案的驗證合約）；實測格彙整於 \texttt{results/matrix.csv}。
+  \item \textbf{Tier M（實測重現）}：2026-12-15 與 2026-12-16 在我們自己的宿主機上執行重現實驗所得的結果——300 筆可溯源執行紀錄，其中 220 筆構成 35 格矩陣中的 22 個實測格（每格 $n{=}10$ 次全新 QEMU 執行，並依第~\ref{sec:method} 節的結果分類歸類），其餘 80 筆為版面掃描、校準與探針等輔助執行。每個 Tier M 數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄（依本專案的驗證合約）；實測格彙整於 \texttt{results/matrix.csv}。
 \end{itemize}
 
-截至 2026-12-15，重現已執行完畢：5 條鏈中有 4 條達到 \textbf{full} 階段（宿主機上的端對端 oracle），且 \texttt{vmscape-ibpb} 防禦格已實測（第~\ref{sec:measured} 節）。glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 差異格仍未量測。據此，本報告\textbf{僅}對實際執行過的格呈現實測數字，文獻值一律標示為文獻值，且絕不互相替代或外推。
+截至 2026-12-16，重現已執行完畢：5 條鏈中有 4 條達到 \textbf{full} 階段（宿主機上的端對端 oracle），且 \texttt{vmscape-ibpb} 與 glibc-pinned 防禦格已實測（第~\ref{sec:measured} 節）。\texttt{vmscape=off}/\texttt{force} 差異格仍未量測。據此，本報告\textbf{僅}對實際執行過的格呈現實測數字，文獻值一律標示為文獻值，且絕不互相替代或外推。
 
 \subsection{釘版 QEMU 建置與原始碼可追溯性}\label{sec:build}
 
@@ -341,7 +341,7 @@ VMSCAPE 不是記憶體破壞攻擊：它利用分支預測器網域模型（GU$
 
 \subsection{建構方法與完整性聲明}
 
-表~\ref{tab:matrix} 中的每一格都屬於三種之一：(a) \textbf{文獻證據格}——由所引文獻的機制事實與實證結果填入；(b) \textbf{實測格}——2026-12-15 於我們的宿主機上執行，結果報告於第~\ref{sec:measured} 節（表~\ref{tab:measured}）;(c) \textbf{待測格（$\bigcirc$）}——glibc 欄，文獻無法回答且尚未執行。\texttt{results/matrix.csv} 中其餘未量測的格維持文獻或宿主機組態層級的證據狀態。表~\ref{tab:matrix} 的五條錨點鏈列以圖~\ref{fig:defense-matrix} 視覺化呈現。
+表~\ref{tab:matrix} 中的每一格都屬於三種之一：(a) \textbf{文獻證據格}——由所引文獻的機制事實與實證結果填入；(b) \textbf{實測格}——2026-12-15 與 2026-12-16 於我們的宿主機上執行，結果報告於第~\ref{sec:measured} 節（表~\ref{tab:measured}）;(c) \textbf{待測格（$\bigcirc$）}——需要重開機宿主機的 VMSCAPE 對照格；glibc 欄原為待測，現已實測（表~\ref{tab:measured}）。\texttt{results/matrix.csv} 中其餘未量測的格維持文獻或宿主機組態層級的證據狀態。表~\ref{tab:matrix} 的五條錨點鏈列以圖~\ref{fig:defense-matrix} 視覺化呈現。
 
 \begin{table}[htbp]
 \centering
@@ -362,7 +362,7 @@ Januscape (KVM/x86) & \xmark & \xmark & \na & \na & \xmark & \na \\
 ITScape (KVM/arm64) & \xmark & \xmark & \na & \na & \xmark & \na \\
 \bottomrule
 \end{tabular}
-\caption{攻擊 $\times$ 防禦證據矩陣（文獻證據格；實測重現格見第~\ref{sec:measured} 節）。圖例：\cmark\ $=$ 文獻確認可阻擋；\xmark\ $=$ 文獻確認無法阻擋；\pmark\ $=$ 有條件/部分阻擋；\tmark\ $=$ 計畫中、仍待量測（glibc 欄）;\na\ $=$ 不適用。各格證據：(a) 修補 \texttt{abb4251} 限制 DMA 範圍\cite{edufix}；(b) 堆積強化提高門檻，但公開攻擊鏈在 glibc 2.43 上已可成功\cite{ottersec26}；(c) 9.1.0 的初始修補針對 CVE-2024-7730 但不完整；CVE-2026-3195（影響 8.2.0--10.2.1）於 2026-03 補齊\cite{osv7730,cve3195,ottersec26}；(d) 文獻未標記 glibc 相依性；為實驗目標；(e) \texttt{0b9935a8}\cite{nvme4173fix}；(f) VNC 是該攻擊鏈唯一的外洩向量，停用即斷鏈\cite{madbugs}；推廣為裝置/服務移除；(g) 該修補於 11.0.0 落地，其後回移植至 stable-10.2(v10.2.3)——更早的 10.x 部署上「已修補」不成立\cite{madbugs}；(h) 弱點不是 QEMU 的 bug,QEMU 版本無關\cite{vmscape26}；(i) kernel 在退出至 userspace 前執行 IBPB（\texttt{vmscape} 緩解措施），見 \ref{sec:vmscape} 節\cite{kernelvmscape}。}
+\caption{攻擊 $\times$ 防禦證據矩陣（文獻證據格；實測重現格見第~\ref{sec:measured} 節）。圖例：\cmark\ $=$ 文獻確認可阻擋；\xmark\ $=$ 文獻確認無法阻擋；\pmark\ $=$ 有條件/部分阻擋；\tmark\ $=$ 計畫中、仍待量測（VMSCAPE 對照格）;\na\ $=$ 不適用。各格證據：(a) 修補 \texttt{abb4251} 限制 DMA 範圍\cite{edufix}；(b) 堆積強化提高門檻，但公開攻擊鏈在 glibc 2.43 上已可成功\cite{ottersec26}；(c) 9.1.0 的初始修補針對 CVE-2024-7730 但不完整；CVE-2026-3195（影響 8.2.0--10.2.1）於 2026-03 補齊\cite{osv7730,cve3195,ottersec26}；(d) 文獻未標記 glibc 相依性；為實驗目標；(e) \texttt{0b9935a8}\cite{nvme4173fix}；(f) VNC 是該攻擊鏈唯一的外洩向量，停用即斷鏈\cite{madbugs}；推廣為裝置/服務移除；(g) 該修補於 11.0.0 落地，其後回移植至 stable-10.2(v10.2.3)——更早的 10.x 部署上「已修補」不成立\cite{madbugs}；(h) 弱點不是 QEMU 的 bug,QEMU 版本無關\cite{vmscape26}；(i) kernel 在退出至 userspace 前執行 IBPB（\texttt{vmscape} 緩解措施），見 \ref{sec:vmscape} 節\cite{kernelvmscape}。}
 \label{tab:matrix}
 \end{table}
 
@@ -407,12 +407,12 @@ Januscape（CVE-2026-53359,KVM/x86 shadow MMU UAF，已 16 年、曾於 Google k
   \item[\textbf{Q5}] 有任何攻擊鏈能在完整 seccomp 設定檔（含其執行階段所需的系統呼叫）下存活？
 \end{enumerate}
 
-\noindent\textbf{2026-12-15 量測後的狀態（第~\ref{sec:measured} 節）}：\textbf{Q1}——對未修改的攻擊鏈已回答：\texttt{spawn=deny} 10/10 擋下 edu 的 \texttt{system()} 階段，並殺死 virtio-snd 的執行階段（10/10 crashed，無 marker）；未嘗試 \#4671 的 \texttt{execveat} 繞過，故阻擋能力為上限。\textbf{Q5}——對帶內攻擊鏈答案為否定，但需按表~\ref{tab:measured} 的 oracle 語意理解：nvme-dif 的破壞/洩漏原語（其 \texttt{oob-controlled} 階段）在嚴格設定檔下 10/10 成立，未觸碰任何被過濾的系統呼叫，但該鏈從未達成宿主機程式碼執行，因此嚴格設定檔的 spawn 邊界對它未被檢驗；virtio-gpu 的越界寫加 VNC 讀回 oracle 同樣未觸碰被過濾的系統呼叫，10/10 成立。\textbf{Q2}（glibc 軸）與 \textbf{Q4}(namespace/cgroup/SELinux)仍未量測；\textbf{Q3} 部分回答（IBPB 下全部 10 次嘗試遭阻擋；\texttt{vmscape=off} 差異需要重開機本機而未執行）。
+\noindent\textbf{2026-12-15 與 2026-12-16 量測後的狀態（第~\ref{sec:measured} 節）}：\textbf{Q1}——對未修改的攻擊鏈已回答：\texttt{spawn=deny} 10/10 擋下 edu 的 \texttt{system()} 階段，並殺死 virtio-snd 的執行階段（10/10 crashed，無 marker）；未嘗試 \#4671 的 \texttt{execveat} 繞過，故阻擋能力為上限。\textbf{Q5}——對帶內攻擊鏈答案為否定，但需按表~\ref{tab:measured} 的 oracle 語意理解：nvme-dif 的破壞/洩漏原語（其 \texttt{oob-controlled} 階段）在嚴格設定檔下 10/10 成立，未觸碰任何被過濾的系統呼叫，但該鏈從未達成宿主機程式碼執行，因此嚴格設定檔的 spawn 邊界對它未被檢驗；virtio-gpu 的越界寫加 VNC 讀回 oracle 同樣未觸碰被過濾的系統呼叫，10/10 成立。\textbf{Q2}（glibc 軸）現已量測（glibc-pinned 格，第~\ref{sec:measured} 節）；\textbf{Q4}(namespace/cgroup/SELinux)仍未量測；\textbf{Q3} 部分回答（IBPB 下全部 10 次嘗試遭阻擋；\texttt{vmscape=off} 差異需要重開機本機而未執行）。
 
 
 \subsection{實測結果（2026-12-15）}\label{sec:measured}
 
-計畫的重現已於 2026-12-15 在我們自己的宿主機上執行（AMD Ryzen 7 7800X3D,Zen 4,kernel \texttt{7.3.6-zen1-2-zen},glibc 2.44,KVM）:260 筆可溯源執行紀錄，其中 180 筆構成 35 格矩陣中的 18 個實測格（表~\ref{tab:measured}；每格 $n{=}10$，每次執行皆使用全新 QEMU，結果分類見第~\ref{sec:method} 節；每個數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄）。5 條鏈中有 4 條達到 \textbf{full} 階段（宿主機上的端對端 oracle）;nvme-dif 停在其已記錄的 \texttt{oob-controlled} 邊界；glibc 欄仍待量測。依本專案的驗證合約，攻擊鏈只有在跨越修補邊界出現差異時才算重現成功--下列每條已實測的裝置鏈至少在一個軸上滿足此要求。
+計畫的重現已於 2026-12-15 與 2026-12-16 在我們自己的宿主機上執行（AMD Ryzen 7 7800X3D,Zen 4,kernel \texttt{7.3.6-zen1-2-zen},glibc 2.44,KVM）:300 筆可溯源執行紀錄，其中 220 筆構成 35 格矩陣中的 22 個實測格（表~\ref{tab:measured}；每格 $n{=}10$，每次執行皆使用全新 QEMU，結果分類見第~\ref{sec:method} 節；每個數字皆可追溯至 \texttt{results/raw-fragments/} 中的 \texttt{run\_id} 與 \texttt{env/guest/runs/} 下的執行目錄）。5 條鏈中有 4 條達到 \textbf{full} 階段（宿主機上的端對端 oracle）;nvme-dif 停在其已記錄的 \texttt{oob-controlled} 邊界；glibc-pinned 欄已量測（三條鏈與分配器無關，virtio-snd 則出現真實的鏈中斷裂邊界）。依本專案的驗證合約，攻擊鏈只有在跨越修補邊界出現差異時才算重現成功--下列每條已實測的裝置鏈至少在一個軸上滿足此要求。
 
 \begin{table}[htbp]
 \centering
@@ -443,10 +443,15 @@ virtio-gpu-VNC & seccomp-strict & 10 & 10$^{\ddagger}$ & 0 & 0 & 5.9 \\
 virtio-gpu-VNC & VNC off & 10 & 0 & 10 & 0 & 24.9 \\
 virtio-gpu-VNC & patched (v11.1.0) & 10 & 0 & 10 & 0 & 25.8 \\
 \addlinespace
+edu-device & glibc-pinned (2.31$^{\S}$) & 10 & 10 & 0 & 0 & 9.2 \\
+virtio-snd & glibc-pinned (2.31$^{\S}$) & 10 & 0 & 0 & 10 & 4.0 \\
+nvme-dif & glibc-pinned (2.31$^{\S}$) & 10 & 10$^{\dagger}$ & 0 & 0 & 32.2 \\
+virtio-gpu-VNC & glibc-pinned (2.31$^{\S}$) & 10 & 10$^{\ddagger}$ & 0 & 0 & 6.2 \\
+\addlinespace
 VMSCAPE & kernel IBPB-on-exit & 10 & 0 & 10 & 0 & 621.3 \\
 \bottomrule
 \end{tabular}
-\caption{實測重現結果（2026-12-15;\texttt{results/matrix.csv} 的 18 個實測格，每格 $n{=}10$ 次全新 QEMU 執行；平均時間為開機至 oracle 的實際執行時間）。結果語意：\emph{escaped} = 該鏈的 oracle 觸發（見腳註）；\emph{blocked} = 防禦擋下該鏈；\emph{crashed} = QEMU 行程終止。各鏈 oracle:edu-device 與 virtio-snd = 經劫持控制流在宿主機執行 \texttt{touch} 標記（完整 \texttt{system()} 逃逸）；nvme-dif$^{\dagger}$ = 決定論性的跨 namespace 越界，含宿主機端驗證、完全由 guest 控制的 8 位元組越界寫入（階段 \texttt{oob-controlled}；最終 \texttt{system()} 階段未達成，故此處 \emph{escaped} 指破壞/洩漏原語成立，而非宿主機程式碼執行）；virtio-gpu-VNC$^{\ddagger}$ = guest 種下的標記經 VNC framebuffer 流從 QEMU 堆積讀回（越界寫 $+$ VNC 讀回；無宿主機程式碼執行）。各鏈釘版——edu-device:未修補 \texttt{1a02d1d0}(修補 \texttt{abb4251926753} 的父 commit)vs.\ 已修補 v11.1.0(\texttt{84f07211})；virtio-snd:\texttt{ece40881} vs.\ v11.1.0（修補對 \texttt{bcb53328aa70}$+$\texttt{7994203bb1b8}）；nvme-dif:原始 v11.1.0 vs.\ cherry-pick 建置 \texttt{b99e6548}(v11.1.0$+$\texttt{0b9935a8})；virtio-gpu:v10.2.0 vs.\ v11.1.0；VMSCAPE:artifact 的 QEMU 10.0.2，執行於執行中核心的 IBPB 緩解措施下。原始執行紀錄：\texttt{results/raw-fragments/}。}
+\caption{實測重現結果（2026-12-15 與 2026-12-16;\texttt{results/matrix.csv} 的 22 個實測格，每格 $n{=}10$ 次全新 QEMU 執行；平均時間為開機至 oracle 的實際執行時間）。結果語意：\emph{escaped} = 該鏈的 oracle 觸發（見腳註）；\emph{blocked} = 防禦擋下該鏈；\emph{crashed} = QEMU 行程終止。各鏈 oracle:edu-device 與 virtio-snd = 經劫持控制流在宿主機執行 \texttt{touch} 標記（完整 \texttt{system()} 逃逸）；nvme-dif$^{\dagger}$ = 決定論性的跨 namespace 越界，含宿主機端驗證、完全由 guest 控制的 8 位元組越界寫入（階段 \texttt{oob-controlled}；最終 \texttt{system()} 階段未達成，故此處 \emph{escaped} 指破壞/洩漏原語成立，而非宿主機程式碼執行）；virtio-gpu-VNC$^{\ddagger}$ = guest 種下的標記經 VNC framebuffer 流從 QEMU 堆積讀回（越界寫 $+$ VNC 讀回；無宿主機程式碼執行）。各鏈釘版——edu-device:未修補 \texttt{1a02d1d0}(修補 \texttt{abb4251926753} 的父 commit)vs.\ 已修補 v11.1.0(\texttt{84f07211})；virtio-snd:\texttt{ece40881} vs.\ v11.1.0（修補對 \texttt{bcb53328aa70}$+$\texttt{7994203bb1b8}）；nvme-dif:原始 v11.1.0 vs.\ cherry-pick 建置 \texttt{b99e6548}(v11.1.0$+$\texttt{0b9935a8})；virtio-gpu:v10.2.0 vs.\ v11.1.0；VMSCAPE:artifact 的 QEMU 10.0.2，執行於執行中核心的 IBPB 緩解措施下。$^{\S}$glibc-pinned 列於 2026-12-16 量測：將各鏈未修補建置於 \texttt{debian:11} 容器內重新編譯（glibc 2.31，即 2.32/2.34 邊界的 pre-safe-linking/pre-hook-removal 側），並以容器執行環境執行；nvme-dif 的 glibc 格使用 stage-A（oob）payload，其餘列使用 stage-B payload。原始執行紀錄：\texttt{results/raw-fragments/}。}
 \label{tab:measured}
 \end{table}
 
@@ -458,6 +463,7 @@ VMSCAPE & kernel IBPB-on-exit & 10 & 0 & 10 & 0 & 621.3 \\
   \item \textbf{nvme-dif —— 階段 \textbf{oob-controlled}}：baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$27.4~s)，包含一次\emph{宿主機端驗證}的、完全由 guest 控制的 8 位元組越界寫入，落在 bounce 配置之外 34{,}976 位元組處（CRC16-preimage 技巧，經 \texttt{/proc/<pid>/mem} 驗證）；已修補建置拒絕每一次 Copy（10/10 阻擋，32.2~s,\texttt{NVME\_CMD\_INCOMP\_NS\_OR\_FMT}$|$\texttt{DNR}）。writeup 的完整 \texttt{system()} 攻擊鏈\textbf{未被}達成：在 5 建置 $\times$ 20 組態的掃描中（v10.2.0、10.2.50、v11.0.2、v11.1.0-rc3——ThreatBook 的版本——與 v11.1.0,$\times$ 記憶體大小 512--4096~MB、TCG、shm、\texttt{-nodefaults}、\texttt{-smp}、裝置順序、\texttt{mssrl} 128--252），沒有任何 PCI 裝置狀態落入 OOB 中繼資料指標可及的 $\approx$259~KB 視窗（最佳 $E-\text{bounce} = +3{,}412{,}048$；版面呈雙峰分布），而 ThreatBook 的建置中劫持目標與緩衝區相鄰——最終階段的可達性取決於堆積版面與建置。依分類法記錄的實際達成階段：破壞原語已證明，逃逸未達成。
   \item \textbf{virtio-gpu-VNC —— 階段 \textbf{full}}：baseline/sandbox/seccomp-strict 各逃逸 10/10($\approx$6.0~s);VNC-off 阻擋 10/10(24.9~s)、已修補阻擋 10/10(25.8~s)。釘版：v10.2.0 vs.\ v11.1.0。重現帶來一處文獻更正：該修補已 cherry-pick 至 \texttt{stable-10.2}，首次出貨於 v10.2.3，因此「未回移植到 10.x」在揭露當下正確、對 10.2.3+ 已過時（\texttt{stable-10.1} 仍受影響）；釘版的 v10.2.0 早於 cherry-pick，且經原始碼檢視確認受影響，故此處使用的 A/B 邊界有效。
   \item \textbf{vmscape —— \texttt{vmscape-ibpb} 格已實測；攻擊鏈判定為 \emph{inconclusive（缺差異）}}：在已啟用的核心緩解措施（「IBPB before exit to userspace」）下，全部 10 次端對端嘗試皆遭阻擋（平均 621~s，每次嘗試洩漏 0/4096 位元組，且 Stage A 對照證明量測機制在本 CPU 上可用）。\texttt{vmscape=off}/\texttt{force} 格需要重開機本機而未執行；在此之前，blocked 結果依合約記錄為「與 IBPB 緩解措施一致」，而非已證明的差異。
+  \item \textbf{glibc 軸（glibc-pinned 格，2026-12-16）}：三條鏈如預測與分配器無關——edu-device、nvme-dif（stage-A oob payload）與 virtio-gpu-VNC 在 glibc 2.31 下與 2.44 下同為 10/10 escaped（腐敗目標分別為裝置緩衝區、裝置邏輯結構、memfd 映射；皆未觸及分配器後設資料）。virtio-snd 是例外，也是真實邊界：在 2.31 下同一 PoC 於鏈中途使 QEMU abort（glibc 堆積一致性檢查：\texttt{double free or corruption (!prev)} / \texttt{corrupted size vs.\ prev\_size}），exec 階段前即終止（10/10 crashed，約 4~s，無 marker），而 2.44 下 10/10 完成逃逸、相同的 abort 簽名只出現在 marker 之後。差異成立（跨 glibc 邊界 escaped $\leftrightarrow$ crashed），但誠實的判讀反轉了天真的預測：\emph{較舊}的分配器並不自動更容易——2.31 的堆積版面觸發一致性檢查中止，而非留下可利用窗口。
 \end{itemize}
 
 
@@ -573,7 +579,7 @@ VMSCAPE 緩解措施是位置正確的\textbf{軟體屏障}，不是網域模型
   \item \textbf{逐弱點修補（修補版 QEMU）}是唯一能\textbf{完全}擋住對應攻擊鏈的防禦——且這已是實測結論而非推斷：四條裝置鏈的 patched 格全部 10/10 阻擋（平均 16.0/8.6/32.2/25.8~s）。但其邊界呈異質性（版本門檻、回移植缺口、修補系列），且僅涵蓋已知弱點。對微架構類與核心類則完全無效。
   \item \textbf{攻擊面極小化（關閉 VNC、不編譯不需要的裝置）}有效且已實測：停用 VNC 後 virtio-gpu 鏈 10/10 阻擋（24.9~s）——移除外洩通道直接消滅整條攻擊鏈，代價是功能縮減（實測的 24.9~s 是 guest 放棄前的執行時間，不是攻擊變慢）。EDU 裝置「僅供測試、預設不編譯」的定位即是其官方版本。
   \item \textbf{seccomp/\texttt{-sandbox}}：實測判定——\texttt{-sandbox on}（預設集）擋不住任何東西：在其下測試的四條裝置鏈全部 10/10 逃逸，與 baseline 無異。嚴格設定檔只在存在最終執行階段時切斷它（edu:10/10 阻擋；virtio-snd:執行階段遭 \texttt{spawn=deny} 殺死，10/10 在已破壞的堆積上 crashed），對 nvme-dif/virtio-gpu 的帶內路徑毫無作用（兩者在嚴格設定檔下皆 10/10 逃逸——不是經由 \#4671 式繞過，而是其破壞/洩漏路徑從未觸碰被過濾的系統呼叫）。由於已知繞過（\#4671、32 位元截斷）未納入實測，實測的阻擋能力是上限。
-  \item \textbf{glibc 堆積強化}：唯一仍待量測的軸（glibc-pinned 格未執行）；文獻判讀暫時維持——它抬高攻擊鏈成本（多一道洩漏步驟、利用目標改變），但公開的攻擊鏈在最新的 glibc 上依然成功（我們的執行使用宿主機 glibc 2.44 且攻擊鏈成功）。是門檻，不是高牆——待直接量測確認。
+  \item \textbf{glibc 堆積強化}：已於 2026-12-16 量測（glibc-pinned 格：debian:11 容器 glibc 2.31 對比宿主機 glibc 2.44）。結果是逐鏈分裂，而非單一曲線：三條腐敗目標為裝置緩衝區或 memfd 映射的鏈與分配器無關（edu-device、nvme-dif、virtio-gpu-VNC 在兩種分配器下皆 10/10 escaped）；唯有真正對 glibc 堆積做 heap grooming 的 virtio-snd 在 2.31 下 10/10 於鏈中斷裂（exec 階段前的堆積一致性 abort），而 2.44 下 10/10 escaped。值得注意的是，天真的「舊分配器更容易」預測被反轉：2.31 的版面配置觸發一致性檢查中止，而非留下可利用窗口。對一條鏈是門檻，對其餘是無事件；2.32/2.34 邊界版本本身仍未量測。
   \item \textbf{核心 IBPB-on-exit} 精確涵蓋微架構類：已實測，IBPB 下全部 10 次端對端 VMSCAPE 嘗試遭阻擋（洩漏 0/4096 位元組；差異待 \texttt{vmscape=off} 重開機），對其他類別則無意義；代價是 I/O 密集工作負載上可觀的開銷（文獻值 51\%）。
   \item \textbf{負面對照組}證明：當弱點位於宿主機核心時，QEMU 層的防禦全部失效——防禦邊界由弱點位置決定，分層組合無法互相取代。
 \end{itemize}
@@ -645,7 +651,7 @@ CPU 微架構共享狀態（VMSCAPE\cite{vmscape26}、Skyfall/StackWarp） & \te
 \subsection{限制}
 
 \begin{enumerate}
-  \item \textbf{實驗計畫部分執行}：35 格矩陣中的 18 格已於 2026-12-15 實測（180 筆矩陣執行，另 80 筆輔助執行，表~\ref{tab:measured}）;glibc-pinned 欄、\texttt{vmscape=off}/\texttt{force} 差異格（需重開機本機）與 Q4 的 namespace/cgroup 軸仍未量測，\#4671/32 位元的 seccomp 繞過未納入實測（嚴格設定檔的實測阻擋能力為上限）。未量測的格為文獻或宿主機組態層級的證據。
+  \item \textbf{實驗計畫部分執行}：35 格矩陣中的 22 格已於 2026-12-15 與 2026-12-16 實測（220 筆矩陣執行，另 80 筆輔助執行，表~\ref{tab:measured}）;\texttt{vmscape=off}/\texttt{force} 差異格（需重開機本機）與 Q4 的 namespace/cgroup 軸仍未量測，glibc-pinned 欄僅量測 2.31/2.44 兩端點（2.29/2.32/2.34 邊界版本未量測），\#4671/32 位元的 seccomp 繞過未納入實測（嚴格設定檔的實測阻擋能力為上限）。未量測的格為文獻或宿主機組態層級的證據。
   \item \textbf{單一硬體平台}：微架構驗證僅涵蓋本地的 Zen 4(7800X3D);Zen 5、Intel 各世代與 SEV-SNP/TDX 情境未驗證。
   \item \textbf{文獻依賴}：矩陣儲存格的強度受限於原始 writeup 的驗證環境（如 ThreatBook 攻擊鏈於 v11.1.0-rc3、TCG）；部分數值（VMSCAPE 的 154~B/s 等）是在論文的特定基準（Ubuntu 25.10 / kernel 6.8.0-85 / QEMU 10.0.2）上取得，未必能外推到所有部署。
   \item \textbf{資料來源完整度}：CVE 目錄已與 NVD/GitLab/oss-security/writeup 交叉核對；2026 年 CVE 管道窄化之後，可能仍有未編目的無 CVE 揭露。
@@ -653,14 +659,14 @@ CPU 微架構共享狀態（VMSCAPE\cite{vmscape26}、Skyfall/StackWarp） & \te
 
 \subsection{未來工作}
 
-（1）完成重現計畫：glibc-pinned 欄與 \texttt{vmscape=off}/\texttt{force} 對照格（後者需重開機本機）;(1b)以社群維護的 VM escape writeup 索引\cite{awesomevmesc}將攻擊鏈目錄擴展到五條基準鏈之外；（2）在本地 Zen 4 上測量 \texttt{vmscape=off/auto} 對比下的開銷曲線（僅效能基準測試，不做洩漏測量）;（3）將矩陣延伸到被排除在安全性邊界之外的「被忽略攻擊面」，如 CXL，以及 VDUSE/vhost-user（學術文獻仍為空白，需借助灰色文獻）;（4）追蹤宿主機/guest 網域標記與 vBHI 之宿主機端緩解措施的硬體進展。
+（1）完成重現計畫：補齊 glibc 軸的中間邊界版本（2.29/2.32/2.34）與 \texttt{vmscape=off}/\texttt{force} 對照格（後者需重開機本機）;（1b）以社群維護的 VM escape writeup 索引\cite{awesomevmesc}將攻擊鏈目錄擴展到五條基準鏈之外；（2）在本地 Zen 4 上測量 \texttt{vmscape=off/auto} 對比下的開銷曲線（僅效能基準測試，不做洩漏測量）;（3）將矩陣延伸到被排除在安全性邊界之外的「被忽略攻擊面」，如 CXL，以及 VDUSE/vhost-user（學術文獻仍為空白，需借助灰色文獻）;（4）追蹤宿主機/guest 網域標記與 vBHI 之宿主機端緩解措施的硬體進展。
 
 \subsection{結論}
 
 
 本報告實測了 QEMU/KVM 各防禦層實際擋住什麼。結論一致：防禦只有在與弱點同一層時才有效。seccomp sandbox 過濾的是 syscall，因此能切斷 edu-device 與 virtio-snd 的最終 exec 階段，卻完全看不到 nvme-dif 的帶內腐壞或 VMSCAPE 的推測式載入。根因修補在四條裝置攻擊鏈上全部 10/10 阻擋；關閉 VNC 攻擊面同樣 10/10 阻擋，因為它移除的是通道而非 bug。唯一實測的微架構防禦——kernel IBPB-on-exit——擋下了全部十次 VMSCAPE 嘗試。
 
-對防禦者的優先順序由此直接可得：先修補，再移除未使用的攻擊面，並把 sandbox 視為縮小範圍而非預防手段。2026 年的修補生態也顯示，僅追蹤 NVD 已經不夠——今年數個最重要的 QEMU 修補都沒有 CVE 編號。懸而未決的架構問題是 VMSCAPE 利用的 host/guest 分支預測器網域缺口；補上它需要硬體層的網域標記，而非更多 userspace 強化。glibc 欄與 \texttt{vmscape=off} 對照格仍未量測。
+對防禦者的優先順序由此直接可得：先修補，再移除未使用的攻擊面，並把 sandbox 視為縮小範圍而非預防手段。2026 年的修補生態也顯示，僅追蹤 NVD 已經不夠——今年數個最重要的 QEMU 修補都沒有 CVE 編號。懸而未決的架構問題是 VMSCAPE 利用的 host/guest 分支預測器網域缺口；補上它需要硬體層的網域標記，而非更多 userspace 強化。\texttt{vmscape=off} 對照格仍未量測，glibc 軸僅量測兩端點（2.31 容器對比 2.44 宿主機）。
 \section*{誌謝}
 我們感謝國立臺灣師範大學資訊工程學系（NTNU CSIE）授課教師紀博文教授的指導。本專案的實驗基礎設施由兩個 \texttt{uv} 專案構成：\texttt{harness/} 自動化 guest 開機、PoC 執行與結果紀錄的多重複測量，\texttt{analysis/} 則彙整與分析結果資料，使重現流程可重跑、結果可溯源。我們也感謝本專案調查筆記的共同貢獻者。
 

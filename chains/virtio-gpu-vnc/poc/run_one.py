@@ -17,26 +17,30 @@ ISO = os.path.join(ROOT, "env", "guest", "iso", "alpine-virt-3.22.1-x86_64.iso")
 KERNEL = os.path.join(ROOT, "env", "guest", "iso", "vmlinuz-virt")
 INITRD = os.path.join(ROOT, "env", "guest", "iso", "initramfs-virt")
 
-QEMU10 = os.path.join(ROOT, "env", "build", "qemu-v10.2.0", "rootfs", "usr", "local", "bin", "qemu-system-x86_64")
+QEMU10 = os.environ.get("QEMU10_PINNED_BASE") or os.path.join(ROOT, "env", "build", "qemu-v10.2.0", "rootfs", "usr", "local", "bin", "qemu-system-x86_64")
 QEMU11 = os.path.join(ROOT, "env", "build", "qemu-v11.1.0", "rootfs", "usr", "local", "bin", "qemu-system-x86_64")
+QEMU10_PINNED = os.environ.get("QEMU10_PINNED") or os.path.join(ROOT, "env", "build", "qemu-v10.2.0-glibc231", "rootfs", "usr", "local", "bin", "qemu-system-x86_64")
+# glibc-pinned cell: QEMU10_PINNED may be a wrapper script (container runtime), so its
+# commit can be provided directly
+QEMU10_PINNED_COMMIT = os.environ.get("QEMU10_PINNED_COMMIT", "")
 
-QEMU_COMMITS = {}
-for ref, path in (("v10.2.0", QEMU10), ("v11.1.0", QEMU11)):
+
+def _commit_for(path):
     d = os.path.dirname(path)
-    commit = ref
     for _ in range(6):
         info = os.path.join(d, "build-info.txt")
         if os.path.exists(info):
-            try:
-                with open(info) as f:
-                    for line in f:
-                        if line.startswith("qemu_commit="):
-                            commit = line.strip().split("=", 1)[1]
-            except OSError:
-                pass
-            break
+            with open(info) as f:
+                for line in f:
+                    if line.startswith("qemu_commit="):
+                        return line.strip().split("=", 1)[1]
         d = os.path.dirname(d)
-    QEMU_COMMITS[ref] = commit
+    return "unknown"
+
+
+QEMU_COMMITS = {os.path.abspath(p): _commit_for(p) for p in (QEMU10, QEMU11, QEMU10_PINNED)}
+if QEMU10_PINNED_COMMIT:
+    QEMU_COMMITS[os.path.abspath(QEMU10_PINNED)] = QEMU10_PINNED_COMMIT
 
 SANDBOX_STRICT = "-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny"
 CONFIGS = {
@@ -45,6 +49,7 @@ CONFIGS = {
     "seccomp-strict": {"qemu": QEMU10, "defense_flags": SANDBOX_STRICT.split()},
     "vnc-off": {"qemu": QEMU10, "defense_flags": None},
     "patched": {"qemu": QEMU11, "defense_flags": []},
+    "glibc-pinned": {"qemu": QEMU10_PINNED, "defense_flags": []},
 }
 
 sys.path.insert(0, HERE)
@@ -232,12 +237,16 @@ _glibc_cache = None
 def get_glibc_version():
     global _glibc_cache
     if _glibc_cache is None:
+        pinned = os.environ.get("QEMU10_PINNED_GLIBC", "")
+        if pinned:
+            _glibc_cache = "glibc-%s" % pinned
+            return _glibc_cache
         try:
             out = subprocess.run(["ldd", "--version"], capture_output=True, text=True, timeout=10)
             m = re.search(r"ldd \(GNU libc\) ([0-9.]+)", out.stdout)
-            _glibc_cache = "host-glibc-%s" % (m.group(1) if m else "unknown")
+            _glibc_cache = "glibc-%s" % (m.group(1) if m else "unknown")
         except Exception:
-            _glibc_cache = "host-glibc-unknown"
+            _glibc_cache = "glibc-unknown"
     return _glibc_cache
 
 
@@ -308,7 +317,7 @@ def main():
         "run_id": run_id,
         "chain": CHAIN,
         "config": config,
-        "qemu_commit": QEMU_COMMITS["v10.2.0" if CONFIGS[config]["qemu"] == QEMU10 else "v11.1.0"],
+        "qemu_commit": QEMU_COMMITS[os.path.abspath(CONFIGS[config]["qemu"])],
         "glibc": glibc,
         "guest_image_hash": sha256(ISO),
         "started_at": started_iso,

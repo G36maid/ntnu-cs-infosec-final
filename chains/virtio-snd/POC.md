@@ -91,6 +91,7 @@ AVerMedia capture). Guest image hash: sha256 of
 | sandbox | `ece40881` | `-sandbox on` | **10/10** | 0 | 0 |
 | seccomp-strict | `ece40881` | `-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny` | 0 | 0 | **10/10** |
 | patched | `84f07211` (v11.1.0) | — | 0 | **10/10** | 0 |
+| glibc-pinned | `ece40881` rebuilt in `debian:11` (glibc **2.31**, container) | — | 0 | 0 | **10/10** |
 
 ### Stage 0 — corruption primitive without code execution (n=5 per cell)
 
@@ -126,6 +127,26 @@ exec stage is defense-sensitive.
   `max_size`/`MIN()` guards prevent the under-allocation overflow, the
   oversized-chunk search fails, the module exits cleanly
   (`status=done` → guest reboots, QEMU exits 0). 0 host-side effects.
+- **glibc-pinned (glibc 2.31, measured 2026-12-16)** — **the second
+  differential axis for this chain**: the same PoC run against the same
+  `ece40881` source rebuilt inside the debian:11 container aborts **before the
+  exec stage** in 10/10 runs — QEMU dies with glibc heap-consistency aborts
+  (`double free or corruption (!prev)` / `corrupted size vs. prev_size`)
+  during/after the stream-fill corruption, ~4 s per run, no marker. Under host
+  glibc 2.44 the identical sequence survives to complete the escape 10/10
+  (with the *same abort signatures* appearing only *after* the marker). The
+  absence of safe-linking (2.31) changes the heap layout the spray stages
+  see, so the overflow corrupts adjacent metadata that 2.31's `_int_free`
+  trips over immediately instead of leaving the exploit window intact. Honest
+  classification: `crashed`, not `blocked` — the defense does not cleanly cut
+  a stage, the runtime aborts mid-chain. Differential vs host baseline:
+  ✅ proven (escaped ↔ crashed across the glibc boundary). Evidence:
+  `env/guest/runs/virtio-snd/console-vsnd-20261216T0126*-glibc-pinned-s1-*.log`
+  (guest reaches `waiting for stream to fill the buffer...`, then QEMU
+  SIGABRT; runner stderr quotes the abort lines); container offsets
+  `OFF_HANDLE=0x3d3fc0`, `OFF_SYSGOT=0x1a55e08` (re-derived via
+  `nm`/`objdump -R` against the container build). §4 spot re-execution
+  (fresh ids, 2 runs, both crashed) in `results/reverify-glibc-pinned.jsonl`.
 
 ## Evidence
 

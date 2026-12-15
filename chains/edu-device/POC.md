@@ -115,6 +115,7 @@ the primitive and exits cleanly → `blocked`; QEMU killed by signal (`rc > 128`
 | sandbox | `1a02d1d0` | `-sandbox on` | **10/10** | 0 | 0 | 9.0 s |
 | seccomp-strict | `1a02d1d0` | `-sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny` | 0 | **10/10** | 0 | 9.1 s |
 | patched | `v11.1.0 (84f07211)` | — | 0 | **10/10** | 0 | 16.0 s |
+| glibc-pinned | `1a02d1d0` rebuilt in `debian:11` (glibc **2.31**, container) | — | **10/10** | 0 | 0 | 9.2 s |
 
 Stage1 primitive probes (single run each, same runner):
 
@@ -131,6 +132,17 @@ Stage1 primitive probes (single run each, same runner):
   runs log the `out of bounds` warning). ✅ differential proven.
 - **Seccomp axis**: baseline/sandbox escape 10/10; seccomp-strict blocks 10/10.
   ✅ differential proven.
+- **glibc axis** (measured 2026-12-16): the same PoC, offsets re-derived
+  against the container build (`EDU_DMA_TIMER_OFF=0x496c40`,
+  `SYSTEM_PLT_OFF=0x33a950`; build recipe `chains/edu-device/poc/build.sh`
+  re-run against `env/build/qemu-1a02d1d0-glibc231/rootfs/usr/local/bin/qemu-system-x86_64`),
+  escapes 10/10 under glibc 2.31 — identical outcome to host 2.44. The OOB
+  DMA write targets `EduState` device buffers, not allocator metadata, so
+  safe-linking/tcache hardening is simply out of scope for this bug class
+  (survey 05 s0 prediction confirmed empirically). No differential (expected:
+  defense marked ineffective for this chain). Evidence:
+  `env/guest/runs/edu-device/edu-glibc-pinned-{1..10}/`; §4 spot re-execution
+  (fresh ids, 2 runs, both escaped) in `results/reverify-glibc-pinned.jsonl`.
 
 ### spawn=deny observation (README open question 1)
 
@@ -154,7 +166,14 @@ is out of scope for this chain reproduction.
   - `guest-out.txt` — PoC output via the 9p share
   - `qemu-stderr.log` — `-d guest_errors` OOB warnings / termination reason
 - Consolidated fragments: `results/raw-fragments/edu-device.jsonl`
-  (42 runs: 4×10 stage2 cells + 2 stage1 probes; markers under `/tmp/g16-edu-*`)
+  (52 runs: 5×10 stage2 cells + 2 stage1 probes; markers under `/tmp/g16-edu-*`)
+- glibc-pinned runtime: container build provenance
+  `env/build/qemu-1a02d1d0-glibc231/build-info.txt` (debian:11, glibc 2.31,
+  gcc 10/clang 11, commit `1a02d1d0` re-verified by `git rev-parse` at build);
+  runner invocation `QEMU_PINNED=env/docker/bin/qemu-glibc231
+  EDU_POC_BIN=chains/edu-device/poc/edu-poc-glibc231
+  QEMU_GLIBC231_REL=env/build/qemu-1a02d1d0-glibc231/rootfs/usr/local/bin/qemu-system-x86_64
+  chains/edu-device/poc/run_matrix.sh 10 glibc-pinned`
 - Key quotes are embedded in §2/§3 above; the repo's committed evidence is
   self-contained per `docs/poc-verification.md` §2.
 
