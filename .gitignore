@@ -12,7 +12,6 @@ __pycache__/
 *.blg
 *.fls
 *.fdb_latexmk
-report/report.pdf
 
 # QEMU / guest build artifacts (regenerable via env/scripts)
 build/
